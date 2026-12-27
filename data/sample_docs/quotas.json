@@ -1,0 +1,8 @@
+{
+  "title": "Workspace quota catalog",
+  "content": "The Helios quota catalog defines plan limits used by billing enforcement. Starter workspaces may store 50000 chunks and spend 2000000 query tokens each month. Growth workspaces may store 250000 chunks and spend 12000000 query tokens each month. Enterprise quotas are negotiated and recorded as workspace metadata. When stored chunks exceed the plan limit, ingestion returns HTTP 409 with error code chunk_quota_exceeded. Quota catalog updates propagate to API gateways within 2 minutes.",
+  "metadata": {
+    "team": "billing",
+    "document_type": "catalog"
+  }
+}

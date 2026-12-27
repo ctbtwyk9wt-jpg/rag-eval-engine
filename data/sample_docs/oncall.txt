@@ -1,0 +1,7 @@
+Helios on-call handbook
+
+The primary on-call engineer carries the pager for 7 days, starting Wednesday at 16:00 UTC. The secondary on-call is the escalation path if the primary does not acknowledge a SEV-1 page within 5 minutes.
+
+Handoff notes must include open incidents, error-budget remaining, and any active legal holds. On-call engineers may freeze deploys when P95 query latency exceeds the SLO for 10 consecutive minutes.
+
+The paging policy retries the primary every 2 minutes, then escalates to secondary, then to the engineering manager. Quiet hours do not apply to SEV-1 or SEV-2 pages.
