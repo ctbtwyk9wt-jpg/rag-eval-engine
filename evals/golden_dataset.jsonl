@@ -1,0 +1,20 @@
+{"id":"q01","query":"How often must Helios API keys be rotated?","relevant_sources":["authentication.md"],"must_include":["90"]}
+{"id":"q02","query":"What prefix do production Helios API keys use?","relevant_sources":["authentication.md"],"must_include":["hl_live_"]}
+{"id":"q03","query":"What HTTP status does Helios return when the rate limit budget is exhausted?","relevant_sources":["rate-limiting.md"],"must_include":["429"]}
+{"id":"q04","query":"What is the default production rate limit in requests per minute?","relevant_sources":["rate-limiting.md"],"must_include":["120"]}
+{"id":"q05","query":"How long does Helios retain customer query logs by default?","relevant_sources":["data-retention.md"],"must_include":["30"]}
+{"id":"q06","query":"How quickly are document chunks and embeddings removed after a delete request?","relevant_sources":["data-retention.md"],"must_include":["15"]}
+{"id":"q07","query":"What does SEV-1 mean in Helios incident response?","relevant_sources":["incident-response.md"],"must_include":["outage"]}
+{"id":"q08","query":"How quickly must an incident commander be assigned for SEV-1?","relevant_sources":["incident-response.md"],"must_include":["5"]}
+{"id":"q09","query":"Which algorithm fuses BM25 and cosine similarity rankings in Helios retrieval?","relevant_sources":["vector-search.md"],"must_include":["Reciprocal Rank Fusion"]}
+{"id":"q10","query":"What default chunk size and overlap does Helios use?","relevant_sources":["vector-search.md"],"must_include":["700"]}
+{"id":"q11","query":"What monthly availability SLO does the Helios query API target?","relevant_sources":["slos.md"],"must_include":["99.9"]}
+{"id":"q12","query":"When do non-critical Helios deploys freeze because of error budget burn?","relevant_sources":["slos.md"],"must_include":["50"]}
+{"id":"q13","query":"What percentage of traffic does a Helios canary receive before promotion?","relevant_sources":["deployments.md"],"must_include":["10"]}
+{"id":"q14","query":"What is the median rollback time target for Helios deploys?","relevant_sources":["deployments.md"],"must_include":["4"]}
+{"id":"q15","query":"What HTTP status is returned when a workspace exhausts its query-token quota?","relevant_sources":["billing.md"],"must_include":["402"]}
+{"id":"q16","query":"How many stored chunks does the Helios starter plan include?","relevant_sources":["billing.md","quotas.json"],"must_include":["50,000"]}
+{"id":"q17","query":"Which Helios endpoints report liveness and readiness?","relevant_sources":["observability.md"],"must_include":["/health"]}
+{"id":"q18","query":"Which Helios role can place a legal hold?","relevant_sources":["rbac.md","data-retention.md"],"must_include":["compliance"]}
+{"id":"q19","query":"When does the Helios primary on-call rotation start?","relevant_sources":["oncall.txt"],"must_include":["Wednesday"]}
+{"id":"q20","query":"What error code is returned when stored chunks exceed the plan limit?","relevant_sources":["quotas.json"],"must_include":["chunk_quota_exceeded"]}
