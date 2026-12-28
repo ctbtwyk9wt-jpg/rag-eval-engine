@@ -48,6 +48,7 @@ class RetrievedChunk(BaseModel):
     vector_score: float
     rrf_score: float
     rank: int
+    coverage: float = 1.0
 
 
 class Citation(BaseModel):
@@ -74,7 +75,8 @@ class QueryResult(BaseModel):
     citations: list[Citation]
     retrieved: list[RetrievedChunk]
     citation_verification: CitationVerification
-    groundedness: float
+    refused: bool
+    groundedness: float | None
     latency_ms: float
     request_id: str
     provider: str

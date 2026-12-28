@@ -19,6 +19,8 @@ class HashingEmbedder:
     """
 
     name = "hash"
+    # It sees spelling, not meaning. That helps with typos and hurts everywhere else, so BM25 leads.
+    rank_weight = 0.1
 
     def __init__(self, dim: int = 384) -> None:
         if dim < 32:

@@ -11,6 +11,7 @@ METRICS = {
     "ndcg_at_k": "NDCG@K",
     "answer_accuracy": "Answers correct",
     "refusal_rate": "Refusals when there is no answer",
+    "wrong_reply_rate": "Wrong or made-up replies",
 }
 
 

@@ -2,13 +2,19 @@
 
 from __future__ import annotations
 
+from rag_eval_engine.embeddings.base import Embedder
 from rag_eval_engine.generation.base import Generator
 from rag_eval_engine.generation.extractive import ExtractiveGenerator
 from rag_eval_engine.generation.remote import OllamaGenerator, OpenAIGenerator
 from rag_eval_engine.settings import Settings
 
+# Chosen by evals/tune_refusal.py on the tuning questions. The scales differ: without a model,
+# confidence is word coverage alone. Hosted embedders are not calibrated, so with them the
+# extractive generator never refuses.
+MIN_CONFIDENCE = {"hash": 0.42, "local": 0.93}
 
-def build_generator(settings: Settings) -> Generator:
+
+def build_generator(settings: Settings, embedder: Embedder) -> Generator:
     if settings.llm_provider == "openai":
         if not settings.openai_api_key:
             raise ValueError("OPENAI_API_KEY is required when LLM_PROVIDER=openai")
@@ -24,4 +30,9 @@ def build_generator(settings: Settings) -> Generator:
             model=settings.ollama_chat_model,
             timeout=settings.llm_timeout_seconds,
         )
-    return ExtractiveGenerator()
+    provider = settings.embedding_provider
+    confidence = settings.answer_min_confidence
+    return ExtractiveGenerator(
+        embedder if provider == "local" else None,
+        min_confidence=MIN_CONFIDENCE.get(provider, 0.0) if confidence is None else confidence,
+    )

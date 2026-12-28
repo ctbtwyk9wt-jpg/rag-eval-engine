@@ -17,7 +17,7 @@ from rag_eval_engine.eval.metrics import (
     new_facts_by_rank,
     percentile,
 )
-from rag_eval_engine.generation.citations import claim_groundedness, is_refusal, token_groundedness
+from rag_eval_engine.generation.citations import claim_groundedness, token_groundedness
 from rag_eval_engine.settings import Settings
 
 RETRIEVAL = ("recall_at_k", "mrr", "ndcg_at_k")
@@ -44,7 +44,7 @@ async def run_evaluation(
         row_k = example.k or eval_k
         scores: dict[str, float | None] = dict.fromkeys(RETRIEVAL)
         answer_correct = None
-        refused = is_refusal(result.answer)
+        refused = result.refused
         if example.answerable:
             found = new_facts_by_rank(result.retrieved, example.evidence)
             exact = evidence_scores(found, len(example.evidence), row_k)
@@ -98,16 +98,27 @@ async def run_evaluation(
             for category in dict.fromkeys(row["category"] for row in rows)
         },
         "citation_coverage": _mean(row["citation_coverage"] for row in rows),
-        "token_groundedness": _mean(row["token_groundedness"] for row in rows),
-        "claim_groundedness": _mean(row["claim_groundedness"] for row in rows),
-        "groundedness": _mean(row["groundedness"] for row in rows),
+        "token_groundedness": _mean(
+            row["token_groundedness"] for row in rows if not row["refused"]
+        ),
+        "claim_groundedness": _mean(
+            row["claim_groundedness"] for row in rows if not row["refused"]
+        ),
+        "groundedness": _mean(row["groundedness"] for row in rows if not row["refused"]),
         "citation_ok_rate": _mean(1.0 if row["citation_ok"] else 0.0 for row in rows),
         "latency_p50_ms": round(percentile(latencies, 50), 3),
         "latency_p95_ms": round(percentile(latencies, 95), 3),
         "examples": rows,
     }
     await engine.store.save_eval_report(summary)
-    for name in ("recall_at_k", "mrr", "groundedness", "answer_accuracy", "refusal_rate"):
+    for name in (
+        "recall_at_k",
+        "mrr",
+        "groundedness",
+        "answer_accuracy",
+        "refusal_rate",
+        "wrong_reply_rate",
+    ):
         if summary[name] is not None:
             engine.metrics.set_gauge(f"rag_eval_{name}", summary[name])
     return summary
@@ -121,12 +132,14 @@ def gate_report(
     min_ndcg: float,
     min_groundedness: float,
     min_answer_accuracy: float,
+    min_refusal_rate: float,
 ) -> dict[str, Any]:
     thresholds = {
         "recall_at_k": min_recall,
         "mrr": min_mrr,
         "ndcg_at_k": min_ndcg,
         "answer_accuracy": min_answer_accuracy,
+        "refusal_rate": min_refusal_rate,
         "groundedness": min_groundedness,
     }
     checks = {
@@ -148,6 +161,10 @@ def _quality(rows: list[dict[str, Any]]) -> dict[str, float | None]:
         **{name: _mean(row[name] for row in answerable) for name in RETRIEVAL},
         "answer_accuracy": _mean(float(row["answer_correct"]) for row in answerable),
         "refusal_rate": _mean(float(row["refused"]) for row in unanswerable),
+        # Replies that would mislead: a wrong answer, or any answer where there is none.
+        "wrong_reply_rate": _mean(
+            float(not row["refused"] and not row["answer_correct"]) for row in rows
+        ),
     }
 
 

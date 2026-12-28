@@ -39,7 +39,9 @@ class IngestionPipeline:
         )
         content_hash = sha256_text(parsed["content"])
         existing = await self.store.get_by_source(parsed["source"])
-        if existing and existing.content_hash == content_hash:
+        # Vectors from two models cannot be compared, so a changed model means embedding again.
+        same_model = existing and existing.metadata.get("embedded_by") == self.embedder.name
+        if existing and same_model and existing.content_hash == content_hash:
             return IngestResult(document=existing, created=False, replaced=False, skipped=True)
 
         document_id = existing.id if existing else stable_id("doc", parsed["source"])
@@ -51,7 +53,7 @@ class IngestionPipeline:
             content=parsed["content"],
             content_hash=content_hash,
             media_type=parsed["media_type"],
-            metadata=parsed["metadata"],
+            metadata={**parsed["metadata"], "embedded_by": self.embedder.name},
             created_at=existing.created_at if existing else now,
             updated_at=now,
         )

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from rag_eval_engine.embeddings.base import Embedder
 from rag_eval_engine.embeddings.hashing import HashingEmbedder
+from rag_eval_engine.embeddings.local import LocalEmbedder
 from rag_eval_engine.embeddings.remote import OllamaEmbedder, OpenAIEmbedder
 from rag_eval_engine.settings import Settings
 
@@ -26,4 +27,8 @@ def build_embedder(settings: Settings) -> Embedder:
             dim=settings.embedding_dim,
             timeout=settings.llm_timeout_seconds,
         )
+    if settings.embedding_provider == "local":
+        if settings.embedding_dim != LocalEmbedder.dim:
+            raise ValueError(f"EMBEDDING_PROVIDER=local needs EMBEDDING_DIM={LocalEmbedder.dim}")
+        return LocalEmbedder(settings.model_cache_dir)
     return HashingEmbedder(dim=settings.embedding_dim)

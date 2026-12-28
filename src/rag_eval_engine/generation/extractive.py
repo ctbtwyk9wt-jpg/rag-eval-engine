@@ -1,12 +1,15 @@
-"""Deterministic extractive grounded generator for zero-key demo and CI."""
+"""Extractive generator: answers with sentences from the passages, or says it found nothing."""
 
 from __future__ import annotations
 
 import asyncio
 from collections.abc import AsyncIterator
 
+import numpy as np
+
+from rag_eval_engine.embeddings.base import Embedder
 from rag_eval_engine.models import RetrievedChunk
-from rag_eval_engine.textutil import split_sentences, tokenize
+from rag_eval_engine.textutil import expand_terms, matched_terms, split_sentences, tokenize
 
 QUERY_STOPWORDS = {
     "what",
@@ -28,8 +31,27 @@ QUERY_STOPWORDS = {
 }
 
 
+# How sentences are chosen when an embedding model is available. Settled on evals/dev_dataset.jsonl.
+WORD_OVERLAP_WEIGHT = 0.25
+MAX_SENTENCES = 2
+KEEP_WITHIN = 0.1
+
+REFUSAL = "I could not find an answer to this in the documents. The closest passage is [1]."
+
+
 class ExtractiveGenerator:
+    """Pick sentences by meaning if ``embedder`` is given, otherwise by shared words.
+
+    Below ``min_confidence`` it refuses. Confidence is the share of the question's words that the
+    best passage contains, weighted by rarity, plus the similarity of the best sentence if there
+    is a model to measure it. Rare words catch "Mount Everest"; similarity rescues paraphrases.
+    """
+
     name = "extractive"
+
+    def __init__(self, embedder: Embedder | None = None, *, min_confidence: float = 0.0) -> None:
+        self.embedder = embedder
+        self.min_confidence = min_confidence
 
     async def generate(self, query: str, chunks: list[RetrievedChunk]) -> str:
         if not chunks:
@@ -37,13 +59,21 @@ class ExtractiveGenerator:
                 "I could not find supporting passages in the knowledge base for this question. "
                 "Ingest documents and retry."
             )
-        selected = self._select_sentences(query, chunks)
+        answer, confidence = self.draft(query, chunks)
+        return answer if confidence >= self.min_confidence else REFUSAL
+
+    def draft(self, query: str, chunks: list[RetrievedChunk]) -> tuple[str, float]:
+        """The answer it would give, and how sure it is that the passages hold one."""
+        if self.embedder is None:
+            selected, similarity = self._select_sentences(query, chunks), 0.0
+        else:
+            selected, similarity = self._select_by_meaning(self.embedder, query, chunks)
         if not selected:
             top = chunks[0]
             snippet = _candidate_sentences(top.text)[:2] or [top.text.strip()]
             selected = [(1, sentence) for sentence in snippet]
-        parts = [f"{sentence.rstrip('.')} [{index}]." for index, sentence in selected]
-        return " ".join(parts)
+        answer = " ".join(f"{sentence.rstrip('.')} [{index}]." for index, sentence in selected)
+        return answer, similarity + max(chunk.coverage for chunk in chunks)
 
     async def stream(self, query: str, chunks: list[RetrievedChunk]) -> AsyncIterator[str]:
         answer = await self.generate(query, chunks)
@@ -53,16 +83,37 @@ class ExtractiveGenerator:
             yield token + suffix
             await asyncio.sleep(0.012)
 
+    def _select_by_meaning(
+        self, embedder: Embedder, query: str, chunks: list[RetrievedChunk]
+    ) -> tuple[list[tuple[int, str]], float]:
+        found: dict[str, tuple[int, str]] = {}
+        for index, chunk in enumerate(chunks, start=1):
+            for sentence in _candidate_sentences(chunk.text):
+                # The title tells which fleet "the median time was 35 minutes" is about.
+                found.setdefault(sentence, (index, f"{chunk.title}: {sentence}"))
+        sentences = list(found)
+        vectors = np.array(embedder.embed_many([query, *(text for _, text in found.values())]))
+        similarity = vectors[1:] @ vectors[0]
+        terms = expand_terms(set(tokenize(query)) - QUERY_STOPWORDS)
+        overlap = [
+            len(matched_terms(terms, expand_terms(set(tokenize(sentence))))) / max(len(terms), 1)
+            for sentence in sentences
+        ]
+        score = similarity + WORD_OVERLAP_WEIGHT * np.array(overlap)
+        best = np.argsort(-score, kind="stable")[:MAX_SENTENCES]
+        picked = sorted(int(i) for i in best if score[i] >= score[best[0]] - KEEP_WITHIN)
+        return [(found[sentences[i]][0], sentences[i]) for i in picked], float(similarity.max())
+
     def _select_sentences(self, query: str, chunks: list[RetrievedChunk]) -> list[tuple[int, str]]:
-        query_terms = _expand_terms(set(tokenize(query)) - QUERY_STOPWORDS)
+        query_terms = expand_terms(set(tokenize(query)) - QUERY_STOPWORDS)
         scored: list[tuple[float, int, int, str, set[str]]] = []
         for citation_index, chunk in enumerate(chunks, start=1):
             sentences = _candidate_sentences(chunk.text)
             for sentence_index, sentence in enumerate(sentences):
-                sentence_terms = _expand_terms(set(tokenize(sentence)))
+                sentence_terms = expand_terms(set(tokenize(sentence)))
                 if not sentence_terms:
                     continue
-                matched = _matched_terms(query_terms, sentence_terms)
+                matched = matched_terms(query_terms, sentence_terms)
                 overlap = len(matched)
                 density = overlap / max(len(query_terms), 1)
                 length_penalty = 0.0 if 40 <= len(sentence) <= 280 else -0.08
@@ -119,33 +170,3 @@ def _candidate_sentences(text: str) -> list[str]:
         if cleaned:
             sentences.append(cleaned)
     return sentences
-
-
-def _expand_terms(tokens: set[str]) -> set[str]:
-    expanded = set(tokens)
-    for token in tokens:
-        if len(token) > 3 and token.endswith("s"):
-            expanded.add(token[:-1])
-        if len(token) > 4 and token.endswith("es"):
-            expanded.add(token[:-2])
-        if len(token) > 4 and token.endswith("ed"):
-            expanded.add(token[:-2])
-        if len(token) > 5 and token.endswith("ing"):
-            expanded.add(token[:-3])
-    return expanded
-
-
-def _matched_terms(query_terms: set[str], sentence_terms: set[str]) -> set[str]:
-    matched: set[str] = set()
-    for query_term in query_terms:
-        for sentence_term in sentence_terms:
-            if query_term == sentence_term or _prefix_match(query_term, sentence_term):
-                matched.add(query_term)
-                break
-    return matched
-
-
-def _prefix_match(left: str, right: str) -> bool:
-    if len(left) < 4 or len(right) < 4:
-        return False
-    return left.startswith(right) or right.startswith(left)

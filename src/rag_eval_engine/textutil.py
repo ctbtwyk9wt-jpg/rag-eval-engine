@@ -134,3 +134,33 @@ def split_sentences(text: str) -> list[str]:
         return []
     parts = SENTENCE_RE.split(cleaned)
     return [part.strip() for part in parts if part.strip()]
+
+
+def expand_terms(tokens: set[str]) -> set[str]:
+    expanded = set(tokens)
+    for token in tokens:
+        if len(token) > 3 and token.endswith("s"):
+            expanded.add(token[:-1])
+        if len(token) > 4 and token.endswith("es"):
+            expanded.add(token[:-2])
+        if len(token) > 4 and token.endswith("ed"):
+            expanded.add(token[:-2])
+        if len(token) > 5 and token.endswith("ing"):
+            expanded.add(token[:-3])
+    return expanded
+
+
+def matched_terms(query_terms: set[str], sentence_terms: set[str]) -> set[str]:
+    matched: set[str] = set()
+    for query_term in query_terms:
+        for sentence_term in sentence_terms:
+            if query_term == sentence_term or _prefix_match(query_term, sentence_term):
+                matched.add(query_term)
+                break
+    return matched
+
+
+def _prefix_match(left: str, right: str) -> bool:
+    if len(left) < 4 or len(right) < 4:
+        return False
+    return left.startswith(right) or right.startswith(left)

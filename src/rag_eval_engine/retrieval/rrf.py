@@ -9,18 +9,19 @@ def reciprocal_rank_fusion(
     rankings: list[list[str]],
     *,
     k: int = 60,
+    weights: list[float] | None = None,
 ) -> dict[str, float]:
-    """Fuse ranked ID lists with RRF: score(d) = sum_i 1 / (k + rank_i(d))."""
+    """Fuse ranked ID lists with RRF: score(d) = sum_i w_i / (k + rank_i(d))."""
     if k < 1:
         raise ValueError("RRF k must be >= 1")
     fused: dict[str, float] = defaultdict(float)
-    for ranking in rankings:
+    for ranking, weight in zip(rankings, weights or [1.0] * len(rankings), strict=True):
         seen: set[str] = set()
         for rank, item_id in enumerate(ranking, start=1):
             if item_id in seen:
                 continue
             seen.add(item_id)
-            fused[item_id] += 1.0 / (k + rank)
+            fused[item_id] += weight / (k + rank)
     return dict(fused)
 
 

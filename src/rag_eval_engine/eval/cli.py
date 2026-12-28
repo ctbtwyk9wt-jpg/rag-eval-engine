@@ -28,6 +28,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--min-ndcg", type=float, default=None)
     parser.add_argument("--min-groundedness", type=float, default=None)
     parser.add_argument("--min-answer-accuracy", type=float, default=None)
+    parser.add_argument("--min-refusal-rate", type=float, default=None)
     parser.add_argument(
         "--fail-under",
         action="store_true",
@@ -68,6 +69,9 @@ async def _run(args: argparse.Namespace) -> int:
         if args.min_answer_accuracy is None
         else args.min_answer_accuracy
     )
+    min_refusal_rate = (
+        settings.eval_min_refusal_rate if args.min_refusal_rate is None else args.min_refusal_rate
+    )
     gate = gate_report(
         report,
         min_recall=min_recall,
@@ -75,6 +79,7 @@ async def _run(args: argparse.Namespace) -> int:
         min_ndcg=min_ndcg,
         min_groundedness=min_groundedness,
         min_answer_accuracy=min_answer_accuracy,
+        min_refusal_rate=min_refusal_rate,
     )
     markdown = render_markdown(report, gate)
     payload = render_json(report, gate)
@@ -97,6 +102,7 @@ async def _run(args: argparse.Namespace) -> int:
             args.min_ndcg,
             args.min_groundedness,
             args.min_answer_accuracy,
+            args.min_refusal_rate,
         )
     )
     if enforce and not gate["passed"]:

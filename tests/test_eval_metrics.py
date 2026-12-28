@@ -40,6 +40,7 @@ def test_percentile_interpolates() -> None:
 def test_gate_report_fails_below_threshold() -> None:
     report = {"recall_at_k": 0.5, "mrr": 0.9, "ndcg_at_k": 0.9, "groundedness": 0.9}
     report["answer_accuracy"] = 0.5
+    report["refusal_rate"] = 0.5
     gate = gate_report(
         report,
         min_recall=0.75,
@@ -47,6 +48,7 @@ def test_gate_report_fails_below_threshold() -> None:
         min_ndcg=0.7,
         min_groundedness=0.7,
         min_answer_accuracy=0.4,
+        min_refusal_rate=0.4,
     )
     assert gate["passed"] is False
     assert gate["checks"]["recall_at_k"]["passed"] is False

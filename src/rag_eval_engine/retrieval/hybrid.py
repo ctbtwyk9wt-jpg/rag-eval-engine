@@ -48,30 +48,14 @@ class HybridRetriever:
 
         documents = {document.id: document for document in await self.store.list_documents()}
         bm25 = BM25Okapi([chunk.text for chunk in chunks], k1=self.bm25_k1, b=self.bm25_b)
-        bm25_scores = bm25.scores(query)
-
-        vector_scores: list[float] = []
-        for chunk in chunks:
-            embedding = chunk.embedding or self.embedder.embed(chunk.text)
-            vector_scores.append(cosine_similarity(query_embedding, embedding))
-
-        bm25_ranking = [
-            chunks[index].id
-            for index in sorted(range(len(chunks)), key=lambda i: (-bm25_scores[i], chunks[i].id))
-        ]
-        vector_ranking = [
-            chunks[index].id
-            for index in sorted(range(len(chunks)), key=lambda i: (-vector_scores[i], chunks[i].id))
-        ]
-        fused = reciprocal_rank_fusion([bm25_ranking, vector_ranking], k=self.rrf_k)
-        by_id = {chunk.id: chunk for chunk in chunks}
-        bm25_by_id = {chunk.id: bm25_scores[i] for i, chunk in enumerate(chunks)}
-        vector_by_id = {chunk.id: vector_scores[i] for i, chunk in enumerate(chunks)}
+        bm25_scores, vector_scores, fused = self._fuse(query, query_embedding, chunks, bm25)
+        position = {chunk.id: index for index, chunk in enumerate(chunks)}
 
         ordered_ids = sorted(fused, key=lambda chunk_id: (-fused[chunk_id], chunk_id))[:k]
         results: list[RetrievedChunk] = []
         for rank, chunk_id in enumerate(ordered_ids, start=1):
-            chunk = by_id[chunk_id]
+            index = position[chunk_id]
+            chunk = chunks[index]
             document = documents.get(chunk.document_id)
             results.append(
                 RetrievedChunk(
@@ -82,10 +66,11 @@ class HybridRetriever:
                     ordinal=chunk.ordinal,
                     text=chunk.text,
                     metadata=chunk.metadata,
-                    bm25_score=round(float(bm25_by_id[chunk_id]), 6),
-                    vector_score=round(float(vector_by_id[chunk_id]), 6),
+                    bm25_score=round(float(bm25_scores[index]), 6),
+                    vector_score=round(float(vector_scores[index]), 6),
                     rrf_score=round(float(fused[chunk_id]), 6),
                     rank=rank,
+                    coverage=round(bm25.coverage(query, index), 6),
                 )
             )
         return results
@@ -93,21 +78,25 @@ class HybridRetriever:
     def score_chunks(
         self, query: str, chunks: list[Chunk]
     ) -> tuple[list[float], list[float], dict[str, float]]:
-        """Expose raw scores for tests without going through the store."""
+        """Every chunk's BM25, vector, and fused score, for tests and for the ablation."""
         bm25 = BM25Okapi([chunk.text for chunk in chunks], k1=self.bm25_k1, b=self.bm25_b)
+        return self._fuse(query, self.embedder.embed(query), chunks, bm25)
+
+    def _fuse(
+        self, query: str, query_embedding: list[float], chunks: list[Chunk], bm25: BM25Okapi
+    ) -> tuple[list[float], list[float], dict[str, float]]:
         bm25_scores = bm25.scores(query)
-        query_embedding = self.embedder.embed(query)
         vector_scores = [
             cosine_similarity(query_embedding, chunk.embedding or self.embedder.embed(chunk.text))
             for chunk in chunks
         ]
-        bm25_ranking = [
-            chunks[index].id
-            for index in sorted(range(len(chunks)), key=lambda i: (-bm25_scores[i], chunks[i].id))
+        rankings = [
+            [
+                chunks[index].id
+                for index in sorted(range(len(chunks)), key=lambda i: (-scores[i], chunks[i].id))
+            ]
+            for scores in (bm25_scores, vector_scores)
         ]
-        vector_ranking = [
-            chunks[index].id
-            for index in sorted(range(len(chunks)), key=lambda i: (-vector_scores[i], chunks[i].id))
-        ]
-        fused = reciprocal_rank_fusion([bm25_ranking, vector_ranking], k=self.rrf_k)
+        weights = [1.0, getattr(self.embedder, "rank_weight", 1.0)]
+        fused = reciprocal_rank_fusion(rankings, k=self.rrf_k, weights=weights)
         return bm25_scores, vector_scores, fused

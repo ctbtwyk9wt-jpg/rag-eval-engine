@@ -12,12 +12,13 @@ from rag_eval_engine.embeddings.factory import build_embedder
 from rag_eval_engine.generation.citations import (
     build_citations,
     claim_groundedness,
+    is_refusal,
     token_groundedness,
     verify_citations,
 )
 from rag_eval_engine.generation.factory import build_generator
 from rag_eval_engine.ingestion.pipeline import IngestionPipeline
-from rag_eval_engine.models import QueryResult
+from rag_eval_engine.models import QueryResult, RetrievedChunk
 from rag_eval_engine.observability import MetricsRegistry
 from rag_eval_engine.retrieval.hybrid import HybridRetriever
 from rag_eval_engine.settings import Settings
@@ -31,7 +32,7 @@ class Engine:
         self.settings = settings
         self.store = build_store(settings)
         self.embedder = build_embedder(settings)
-        self.generator = build_generator(settings)
+        self.generator = build_generator(settings, self.embedder)
         self.retriever = HybridRetriever(
             self.store,
             self.embedder,
@@ -76,10 +77,7 @@ class Engine:
         retrieved = await self.retriever.retrieve(query, k=top_k)
         answer = await self.generator.generate(query, retrieved)
         verification = verify_citations(answer, retrieved)
-        groundedness = min(
-            token_groundedness(answer, retrieved),
-            claim_groundedness(answer, retrieved),
-        )
+        refused = is_refusal(answer)
         latency_ms = (time.perf_counter() - started) * 1000
         self.metrics.inc("rag_queries_total")
         self.metrics.observe_latency("rag_query_latency", latency_ms)
@@ -89,7 +87,8 @@ class Engine:
             citations=build_citations(retrieved),
             retrieved=retrieved,
             citation_verification=verification,
-            groundedness=groundedness,
+            refused=refused,
+            groundedness=None if refused else _groundedness(answer, retrieved),
             latency_ms=round(latency_ms, 3),
             request_id=request_id,
             provider=self.generator.name,
@@ -122,10 +121,7 @@ class Engine:
             yield {"event": "token", "data": {"text": token}}
         answer = "".join(pieces).strip()
         verification = verify_citations(answer, retrieved)
-        groundedness = min(
-            token_groundedness(answer, retrieved),
-            claim_groundedness(answer, retrieved),
-        )
+        refused = is_refusal(answer)
         latency_ms = (time.perf_counter() - started) * 1000
         self.metrics.inc("rag_queries_total")
         self.metrics.inc("rag_stream_queries_total")
@@ -136,7 +132,8 @@ class Engine:
             citations=build_citations(retrieved),
             retrieved=retrieved,
             citation_verification=verification,
-            groundedness=groundedness,
+            refused=refused,
+            groundedness=None if refused else _groundedness(answer, retrieved),
             latency_ms=round(latency_ms, 3),
             request_id=request_id,
             provider=self.generator.name,
@@ -145,3 +142,7 @@ class Engine:
         )
         yield {"event": "verification", "data": verification.model_dump()}
         yield {"event": "done", "data": result.model_dump(mode="json")}
+
+
+def _groundedness(answer: str, chunks: list[RetrievedChunk]) -> float:
+    return min(token_groundedness(answer, chunks), claim_groundedness(answer, chunks))

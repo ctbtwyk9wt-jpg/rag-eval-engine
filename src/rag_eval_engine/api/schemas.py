@@ -27,3 +27,4 @@ class EvalRunRequest(BaseModel):
     min_ndcg: float | None = None
     min_groundedness: float | None = None
     min_answer_accuracy: float | None = None
+    min_refusal_rate: float | None = None

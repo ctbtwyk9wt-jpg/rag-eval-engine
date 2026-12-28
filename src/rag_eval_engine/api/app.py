@@ -195,6 +195,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 if payload.min_answer_accuracy is not None
                 else settings.eval_min_answer_accuracy
             ),
+            min_refusal_rate=(
+                payload.min_refusal_rate
+                if payload.min_refusal_rate is not None
+                else settings.eval_min_refusal_rate
+            ),
         )
         report["gate"] = gate
         engine.metrics.inc("rag_eval_runs_total")

@@ -19,3 +19,12 @@ def test_rrf_formula_matches_manual_score() -> None:
     fused = reciprocal_rank_fusion([["x", "y"]], k=60)
     assert fused["x"] == 1 / 61
     assert fused["y"] == 1 / 62
+
+
+def test_weight_decides_how_much_a_ranking_counts() -> None:
+    rankings = [["a", "b"], ["b", "a"]]
+    assert reciprocal_rank_fusion(rankings, weights=[1.0, 0.1])["a"] > 1 / 61
+    even = reciprocal_rank_fusion(rankings)
+    assert even["a"] == even["b"]
+    led = reciprocal_rank_fusion(rankings, weights=[1.0, 0.1])
+    assert led["a"] > led["b"]

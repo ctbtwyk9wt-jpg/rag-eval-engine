@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 from collections import Counter
 
-from rag_eval_engine.textutil import tokenize
+from rag_eval_engine.textutil import content_tokens, expand_terms, matched_terms, tokenize
 
 
 class BM25Okapi:
@@ -49,6 +49,20 @@ class BM25Okapi:
                 score += idf * (tf * (self.k1 + 1.0)) / denom
             scores[index] = score
         return scores
+
+    def coverage(self, query: str, index: int) -> float:
+        """Share of the question's words found in one document, each weighted by its rarity.
+
+        A word that no document contains is the rarest of all, so "Mount Everest" scores near zero.
+        """
+        terms = set(content_tokens(query))
+        unseen = math.log(1.0 + (self.corpus_size + 0.5) / 0.5)
+        weight = {term: self.idf.get(term, unseen) for term in terms}
+        total = sum(weight.values())
+        if total == 0:
+            return 0.0
+        present = expand_terms(set(self.doc_freqs[index]))
+        return sum(weight[term] for term in sorted(matched_terms(terms, present))) / total
 
     def ranked_indices(self, query: str) -> list[int]:
         scored = list(enumerate(self.scores(query)))

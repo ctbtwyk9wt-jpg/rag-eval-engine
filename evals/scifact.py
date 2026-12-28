@@ -1,6 +1,7 @@
 """Score the retrievers on SciFact, a public benchmark whose questions we did not write.
 
-    python evals/scifact.py
+    python evals/scifact.py            # BM25 and the hashing embedder, 20 seconds
+    python evals/scifact.py --local    # adds the local model; the first run embeds for minutes
 
 300 scientific claims against 5,183 abstracts, the same split BEIR uses. BEIR (arXiv:2104.08663,
 table 2) reports nDCG@10 = 0.665 for BM25, so the first row also checks our BM25 against a published
@@ -9,6 +10,7 @@ number. The data (3 MB) is downloaded once; claims are CC BY 4.0, abstracts ODC-
 
 from __future__ import annotations
 
+import argparse
 import hashlib
 import json
 import tarfile
@@ -17,10 +19,13 @@ from pathlib import Path
 
 import numpy as np
 
+from rag_eval_engine.embeddings.base import Embedder
 from rag_eval_engine.embeddings.hashing import HashingEmbedder
+from rag_eval_engine.embeddings.local import MODEL_SHA256, LocalEmbedder
 from rag_eval_engine.eval.metrics import bootstrap_ci, ndcg_at_k, recall_at_k
 from rag_eval_engine.retrieval.bm25 import BM25Okapi
 from rag_eval_engine.retrieval.rrf import reciprocal_rank_fusion
+from rag_eval_engine.settings import Settings
 
 URL = "https://scifact.s3-us-west-2.amazonaws.com/release/latest/data.tar.gz"
 SHA256 = "11c621288d41ac144d29b13b0f8503b3820b7d6e8b1f6ff24dff335c196d76be"
@@ -43,20 +48,37 @@ def load() -> tuple[list[str], list[str], list[tuple[str, list[str]]]]:
     return ids, texts, [(row["claim"], [str(i) for i in row["cited_doc_ids"]]) for row in claims]
 
 
+def embed_corpus(embedder: Embedder, texts: list[str]) -> np.ndarray:
+    if embedder.name != "local":
+        return np.array(embedder.embed_many(texts))
+    cached = CACHE.parent / f"scifact-{MODEL_SHA256[:12]}.npy"
+    if not cached.exists():
+        np.save(cached, np.array(embedder.embed_many(texts)))
+    return np.load(cached)
+
+
 def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--local", action="store_true", help="also score the local model")
+    embedders: list[Embedder] = [HashingEmbedder()]
+    if parser.parse_args().local:
+        embedders.append(LocalEmbedder(Settings().model_cache_dir))
+
     ids, texts, claims = load()
     bm25 = BM25Okapi(texts)
-    embedder = HashingEmbedder()
-    matrix = np.array(embedder.embed_many(texts))
-    ranked: dict[str, list[list[str]]] = {"bm25": [], "vector": [], "hybrid": []}
-    for claim, _ in claims:
-        lexical = [ids[i] for i in bm25.ranked_indices(claim)]
-        order = np.argsort(-(matrix @ np.array(embedder.embed(claim))), kind="stable")
-        dense = [ids[i] for i in order]
-        fused = reciprocal_rank_fusion([lexical, dense])
-        ranked["bm25"].append(lexical[:100])
-        ranked["vector"].append(dense[:100])
-        ranked["hybrid"].append(sorted(fused, key=lambda i: (-fused[i], i))[:100])
+    lexical = [[ids[i] for i in bm25.ranked_indices(claim)] for claim, _ in claims]
+    ranked = {"bm25": [ranking[:100] for ranking in lexical]}
+    for embedder in embedders:
+        matrix = embed_corpus(embedder, texts)
+        weights = [1.0, getattr(embedder, "rank_weight", 1.0)]
+        vector, hybrid = [], []
+        for (claim, _), words in zip(claims, lexical, strict=True):
+            order = np.argsort(-(matrix @ np.array(embedder.embed(claim))), kind="stable")
+            meaning = [ids[i] for i in order]
+            fused = reciprocal_rank_fusion([words, meaning], weights=weights)
+            vector.append(meaning[:100])
+            hybrid.append(sorted(fused, key=lambda i: (-fused[i], i))[:100])
+        ranked |= {f"vector_{embedder.name}": vector, f"hybrid_{embedder.name}": hybrid}
 
     report = {"queries": len(claims), "documents": len(ids), "published_bm25_ndcg_at_10": 0.665}
     print("| Retriever | nDCG@10 | 95% CI | Recall@10 | Recall@100 |")

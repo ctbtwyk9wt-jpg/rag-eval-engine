@@ -75,7 +75,7 @@ function renderAnswer(result) {
   const verification = result.citation_verification || {};
   const hallucinated = (verification.hallucinated_indices || []).length
     ? `<p class="danger">Hallucinated citations: ${verification.hallucinated_indices.join(", ")}</p>`
-    : `<p class="muted">Citation check ${verification.ok ? "passed" : "incomplete"} · groundedness ${Number(result.groundedness || 0).toFixed(2)} · ${Number(result.latency_ms || 0).toFixed(1)} ms</p>`;
+    : `<p class="muted">Citation check ${verification.ok ? "passed" : "incomplete"} · groundedness ${score(result.groundedness, 2)} · ${Number(result.latency_ms || 0).toFixed(1)} ms</p>`;
   card.innerHTML = `<p>${cited}</p>${hallucinated}`;
   card.querySelectorAll(".cite").forEach((node) => {
     node.addEventListener("click", () => focusChunk(Number(node.dataset.cite)));
@@ -160,7 +160,8 @@ function renderScorecard(report) {
     ["MRR", report.mrr, gate.checks?.mrr],
     ["NDCG@K", report.ndcg_at_k, gate.checks?.ndcg_at_k],
     ["Answers correct", report.answer_accuracy, gate.checks?.answer_accuracy],
-    ["Refusals when no answer", report.refusal_rate, null],
+    ["Refusals when no answer", report.refusal_rate, gate.checks?.refusal_rate],
+    ["Wrong replies", report.wrong_reply_rate, null],
     ["Groundedness", report.groundedness, gate.checks?.groundedness],
     ["P95 latency", report.latency_p95_ms, null],
   ];

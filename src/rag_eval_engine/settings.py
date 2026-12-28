@@ -31,8 +31,9 @@ class Settings(BaseSettings):
     backend: Literal["memory", "postgres"] = "memory"
     database_url: str = "postgresql://rag:rag@localhost:5432/rag"
 
-    embedding_provider: Literal["hash", "openai", "ollama"] = "hash"
+    embedding_provider: Literal["hash", "local", "openai", "ollama"] = "hash"
     embedding_dim: int = 384
+    model_cache_dir: Path = Path.home() / ".cache" / "rag-eval-engine"
     openai_api_key: str | None = None
     openai_base_url: str = "https://api.openai.com/v1"
     openai_embedding_model: str = "text-embedding-3-small"
@@ -43,6 +44,9 @@ class Settings(BaseSettings):
     openai_chat_model: str = "gpt-4o-mini"
     ollama_chat_model: str = "llama3.2"
     llm_timeout_seconds: float = 60.0
+    # Below this the extractive generator refuses to answer. Unset means the value tuned for the
+    # embedding provider, see generation/factory.py.
+    answer_min_confidence: float | None = None
 
     chunk_size: int = Field(default=700, ge=64)
     chunk_overlap: int = Field(default=120, ge=0)
@@ -61,6 +65,7 @@ class Settings(BaseSettings):
     eval_min_mrr: float = 0.68
     eval_min_ndcg: float = 0.67
     eval_min_answer_accuracy: float = 0.48
+    eval_min_refusal_rate: float = 0.0
     eval_min_groundedness: float = 0.95
     eval_k: int = Field(default=5, ge=1, le=50)
 
