@@ -30,7 +30,7 @@ async def test_the_default_mode_answers_what_it_knows_and_refuses_the_rest() -> 
 
 
 async def test_the_bar_can_be_turned_off() -> None:
-    engine = Engine(Settings(answer_min_confidence=0))
+    engine = Engine(Settings(answer_min_confidence=-1))
     await engine.start()
     try:
         assert not (await engine.query("How tall is Mount Everest?", k=5)).refused

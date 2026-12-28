@@ -1,10 +1,13 @@
 """Needs the ``local`` extra; the first run downloads the model."""
 
+from pathlib import Path
+
 import numpy as np
 import pytest
 
 from rag_eval_engine.embeddings import local
 from rag_eval_engine.embeddings.factory import build_embedder
+from rag_eval_engine.model_files import fetch
 from rag_eval_engine.settings import Settings
 
 pytest.importorskip("onnxruntime")
@@ -37,12 +40,11 @@ def test_batching_does_not_change_vectors_or_their_order(embedder: local.LocalEm
     assert np.abs(together - alone).max() < 1e-4
 
 
-def test_a_tampered_model_is_refused(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_tampered_model_is_refused(tmp_path: Path) -> None:
     fake = tmp_path / "fake.tar.gz"
     fake.write_bytes(b"not a model")
-    monkeypatch.setattr(local, "MODEL_URL", fake.as_uri())
     with pytest.raises(RuntimeError, match="checksum"):
-        local.fetch_model(tmp_path / "cache")
+        fetch(fake.as_uri(), local.MODEL_SHA256, tmp_path / "cache")
     assert not list((tmp_path / "cache").iterdir())
 
 

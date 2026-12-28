@@ -43,15 +43,16 @@ async def run_evaluation(
         latencies.append(latency_ms)
         row_k = example.k or eval_k
         scores: dict[str, float | None] = dict.fromkeys(RETRIEVAL)
-        answer_correct = None
+        answer_correct = answer_shown = None
         refused = result.refused
         if example.answerable:
             found = new_facts_by_rank(result.retrieved, example.evidence)
             exact = evidence_scores(found, len(example.evidence), row_k)
             scores = {name: round(value, 4) for name, value in exact.items()}
-            answer_correct = not refused and answer_is_correct(
+            answer_shown = answer_is_correct(
                 result.answer, example.must_include, example.must_exclude
             )
+            answer_correct = answer_shown and not refused
         row = {
             "id": example.id,
             "category": example.category,
@@ -62,6 +63,7 @@ async def run_evaluation(
             "retrieved_sources": [chunk.source for chunk in result.retrieved],
             **scores,
             "answer_correct": answer_correct,
+            "answer_shown": answer_shown,
             "refused": refused,
             "citation_coverage": result.citation_verification.coverage,
             "citation_ok": result.citation_verification.ok,
@@ -160,6 +162,8 @@ def _quality(rows: list[dict[str, Any]]) -> dict[str, float | None]:
     return {
         **{name: _mean(row[name] for row in answerable) for name in RETRIEVAL},
         "answer_accuracy": _mean(float(row["answer_correct"]) for row in answerable),
+        # Also counts a right sentence quoted under "I could not find a clear answer".
+        "answer_shown_rate": _mean(float(row["answer_shown"]) for row in answerable),
         "refusal_rate": _mean(float(row["refused"]) for row in unanswerable),
         # Replies that would mislead: a wrong answer, or any answer where there is none.
         "wrong_reply_rate": _mean(

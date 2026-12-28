@@ -1,7 +1,7 @@
 """Score the retrievers on SciFact, a public benchmark whose questions we did not write.
 
     python evals/scifact.py            # BM25 and the hashing embedder, 20 seconds
-    python evals/scifact.py --local    # adds the local model; the first run embeds for minutes
+    python evals/scifact.py --local    # adds the local models, several minutes
 
 300 scientific claims against 5,183 abstracts, the same split BEIR uses. BEIR (arXiv:2104.08663,
 table 2) reports nDCG@10 = 0.665 for BM25, so the first row also checks our BM25 against a published
@@ -24,6 +24,8 @@ from rag_eval_engine.embeddings.hashing import HashingEmbedder
 from rag_eval_engine.embeddings.local import MODEL_SHA256, LocalEmbedder
 from rag_eval_engine.eval.metrics import bootstrap_ci, ndcg_at_k, recall_at_k
 from rag_eval_engine.retrieval.bm25 import BM25Okapi
+from rag_eval_engine.retrieval.hybrid import READ_TOP
+from rag_eval_engine.retrieval.reader import Reader
 from rag_eval_engine.retrieval.rrf import reciprocal_rank_fusion
 from rag_eval_engine.settings import Settings
 
@@ -59,9 +61,10 @@ def embed_corpus(embedder: Embedder, texts: list[str]) -> np.ndarray:
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--local", action="store_true", help="also score the local model")
+    parser.add_argument("--local", action="store_true", help="also score the local models")
     embedders: list[Embedder] = [HashingEmbedder()]
-    if parser.parse_args().local:
+    local = parser.parse_args().local
+    if local:
         embedders.append(LocalEmbedder(Settings().model_cache_dir))
 
     ids, texts, claims = load()
@@ -79,6 +82,13 @@ def main() -> None:
             vector.append(meaning[:100])
             hybrid.append(sorted(fused, key=lambda i: (-fused[i], i))[:100])
         ranked |= {f"vector_{embedder.name}": vector, f"hybrid_{embedder.name}": hybrid}
+
+    if local:
+        reader, text_of = Reader(Settings().model_cache_dir), dict(zip(ids, texts, strict=True))
+        ranked["hybrid_local_reader"] = []
+        for (claim, _), top in zip(claims, ranked["hybrid_local"], strict=True):
+            order = np.argsort(-reader.score(claim, [text_of[i] for i in top[:READ_TOP]]))
+            ranked["hybrid_local_reader"].append([top[i] for i in order] + top[READ_TOP:])
 
     report = {"queries": len(claims), "documents": len(ids), "published_bm25_ndcg_at_10": 0.665}
     print("| Retriever | nDCG@10 | 95% CI | Recall@10 | Recall@100 |")

@@ -21,6 +21,7 @@ from rag_eval_engine.ingestion.pipeline import IngestionPipeline
 from rag_eval_engine.models import QueryResult, RetrievedChunk
 from rag_eval_engine.observability import MetricsRegistry
 from rag_eval_engine.retrieval.hybrid import HybridRetriever
+from rag_eval_engine.retrieval.reader import Reader
 from rag_eval_engine.settings import Settings
 from rag_eval_engine.store.factory import build_store
 
@@ -32,13 +33,16 @@ class Engine:
         self.settings = settings
         self.store = build_store(settings)
         self.embedder = build_embedder(settings)
-        self.generator = build_generator(settings, self.embedder)
+        local = settings.embedding_provider == "local"
+        reader = Reader(settings.model_cache_dir) if local else None
+        self.generator = build_generator(settings, reader)
         self.retriever = HybridRetriever(
             self.store,
             self.embedder,
             rrf_k=settings.rrf_k,
             bm25_k1=settings.bm25_k1,
             bm25_b=settings.bm25_b,
+            reader=reader,
         )
         self.ingestion = IngestionPipeline(self.store, self.embedder, settings)
         self.metrics = MetricsRegistry()

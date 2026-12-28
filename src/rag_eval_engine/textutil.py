@@ -7,6 +7,7 @@ import re
 
 TOKEN_RE = re.compile(r"[a-z0-9]+(?:'[a-z]+)?", re.IGNORECASE)
 SENTENCE_RE = re.compile(r"(?<=[.!?])\s+(?=[A-Z0-9\"'])")
+COMPOUND_RE = re.compile(r",?\s+and\s+(?=(?:how|what|which|when|where|who|why)\b)", re.IGNORECASE)
 STOPWORDS = frozenset(
     {
         "a",
@@ -164,3 +165,8 @@ def _prefix_match(left: str, right: str) -> bool:
     if len(left) < 4 or len(right) < 4:
         return False
     return left.startswith(right) or right.startswith(left)
+
+
+def split_question(question: str) -> list[str]:
+    """ "How long is X, and when does Y?" is two questions, and each needs its own passage."""
+    return COMPOUND_RE.split(question)

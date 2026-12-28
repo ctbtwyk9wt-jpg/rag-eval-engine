@@ -10,6 +10,7 @@ METRICS = {
     "mrr": "MRR",
     "ndcg_at_k": "NDCG@K",
     "answer_accuracy": "Answers correct",
+    "answer_shown_rate": "Right answer shown, sure or not",
     "refusal_rate": "Refusals when there is no answer",
     "wrong_reply_rate": "Wrong or made-up replies",
 }

@@ -3,13 +3,20 @@
 from __future__ import annotations
 
 import asyncio
+import math
 from collections.abc import AsyncIterator
 
 import numpy as np
 
-from rag_eval_engine.embeddings.base import Embedder
 from rag_eval_engine.models import RetrievedChunk
-from rag_eval_engine.textutil import expand_terms, matched_terms, split_sentences, tokenize
+from rag_eval_engine.retrieval.reader import Reader
+from rag_eval_engine.textutil import (
+    expand_terms,
+    matched_terms,
+    split_question,
+    split_sentences,
+    tokenize,
+)
 
 QUERY_STOPWORDS = {
     "what",
@@ -31,26 +38,25 @@ QUERY_STOPWORDS = {
 }
 
 
-# How sentences are chosen when an embedding model is available. Settled on evals/dev_dataset.jsonl.
-WORD_OVERLAP_WEIGHT = 0.25
-MAX_SENTENCES = 2
-KEEP_WITHIN = 0.1
+# How sentences are chosen when there is a model to read them. Settled on evals/dev_dataset.jsonl.
+MAX_SENTENCES = 3
+KEEP_WITHIN = 3.0
 
-REFUSAL = "I could not find an answer to this in the documents. The closest passage is [1]."
+UNSURE = "I could not find a clear answer in the documents. The closest passage says: "
 
 
 class ExtractiveGenerator:
-    """Pick sentences by meaning if ``embedder`` is given, otherwise by shared words.
+    """Answer with sentences from the passages, chosen by a reader model or by shared words.
 
-    Below ``min_confidence`` it refuses. Confidence is the share of the question's words that the
-    best passage contains, weighted by rarity, plus the similarity of the best sentence if there
-    is a model to measure it. Rare words catch "Mount Everest"; similarity rescues paraphrases.
+    Below ``min_confidence`` it says that it is not sure and quotes the closest sentences as such.
+    Without a model, confidence is the share of the question's words that the best passage has,
+    weighted by rarity. With one, it is the reader's score for the best sentence.
     """
 
     name = "extractive"
 
-    def __init__(self, embedder: Embedder | None = None, *, min_confidence: float = 0.0) -> None:
-        self.embedder = embedder
+    def __init__(self, reader: Reader | None = None, *, min_confidence: float = -math.inf) -> None:
+        self.reader = reader
         self.min_confidence = min_confidence
 
     async def generate(self, query: str, chunks: list[RetrievedChunk]) -> str:
@@ -60,20 +66,44 @@ class ExtractiveGenerator:
                 "Ingest documents and retry."
             )
         answer, confidence = self.draft(query, chunks)
-        return answer if confidence >= self.min_confidence else REFUSAL
+        return answer if confidence >= self.min_confidence else UNSURE + answer
 
     def draft(self, query: str, chunks: list[RetrievedChunk]) -> tuple[str, float]:
         """The answer it would give, and how sure it is that the passages hold one."""
-        if self.embedder is None:
-            selected, similarity = self._select_sentences(query, chunks), 0.0
+        if self.reader is None:
+            selected = self._select_sentences(query, chunks)
+            confidence = max(chunk.coverage for chunk in chunks)
         else:
-            selected, similarity = self._select_by_meaning(self.embedder, query, chunks)
+            selected, confidence = self._read(self.reader, query, chunks)
         if not selected:
             top = chunks[0]
             snippet = _candidate_sentences(top.text)[:2] or [top.text.strip()]
             selected = [(1, sentence) for sentence in snippet]
         answer = " ".join(f"{sentence.rstrip('.')} [{index}]." for index, sentence in selected)
-        return answer, similarity + max(chunk.coverage for chunk in chunks)
+        return answer, confidence
+
+    @staticmethod
+    def _read(
+        reader: Reader, query: str, chunks: list[RetrievedChunk]
+    ) -> tuple[list[tuple[int, str]], float]:
+        found: dict[str, tuple[int, str]] = {}
+        for index, chunk in enumerate(chunks, start=1):
+            for sentence in _candidate_sentences(chunk.text):
+                # The title tells which fleet "the median time was 35 minutes" is about.
+                found.setdefault(sentence, (index, f"{chunk.title}: {sentence}"))
+        sentences = list(found)
+        texts = [text for _, text in found.values()]
+        parts = split_question(query)
+        limit = MAX_SENTENCES if len(parts) == 1 else MAX_SENTENCES - 1
+        picked: set[int] = set()
+        confidence = math.inf
+        for part in parts:
+            score = reader.score(part, texts)
+            best = np.argsort(-score, kind="stable")[:limit]
+            picked.update(int(i) for i in best if score[i] >= score[best[0]] - KEEP_WITHIN)
+            # A double question is answered only if both halves are.
+            confidence = min(confidence, float(score[best[0]]))
+        return [(found[sentences[i]][0], sentences[i]) for i in sorted(picked)], confidence
 
     async def stream(self, query: str, chunks: list[RetrievedChunk]) -> AsyncIterator[str]:
         answer = await self.generate(query, chunks)
@@ -82,27 +112,6 @@ class ExtractiveGenerator:
             suffix = " " if index < len(tokens) - 1 else ""
             yield token + suffix
             await asyncio.sleep(0.012)
-
-    def _select_by_meaning(
-        self, embedder: Embedder, query: str, chunks: list[RetrievedChunk]
-    ) -> tuple[list[tuple[int, str]], float]:
-        found: dict[str, tuple[int, str]] = {}
-        for index, chunk in enumerate(chunks, start=1):
-            for sentence in _candidate_sentences(chunk.text):
-                # The title tells which fleet "the median time was 35 minutes" is about.
-                found.setdefault(sentence, (index, f"{chunk.title}: {sentence}"))
-        sentences = list(found)
-        vectors = np.array(embedder.embed_many([query, *(text for _, text in found.values())]))
-        similarity = vectors[1:] @ vectors[0]
-        terms = expand_terms(set(tokenize(query)) - QUERY_STOPWORDS)
-        overlap = [
-            len(matched_terms(terms, expand_terms(set(tokenize(sentence))))) / max(len(terms), 1)
-            for sentence in sentences
-        ]
-        score = similarity + WORD_OVERLAP_WEIGHT * np.array(overlap)
-        best = np.argsort(-score, kind="stable")[:MAX_SENTENCES]
-        picked = sorted(int(i) for i in best if score[i] >= score[best[0]] - KEEP_WITHIN)
-        return [(found[sentences[i]][0], sentences[i]) for i in picked], float(similarity.max())
 
     def _select_sentences(self, query: str, chunks: list[RetrievedChunk]) -> list[tuple[int, str]]:
         query_terms = expand_terms(set(tokenize(query)) - QUERY_STOPWORDS)

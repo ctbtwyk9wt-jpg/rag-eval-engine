@@ -7,8 +7,12 @@ import numpy as np
 from rag_eval_engine.embeddings.base import Embedder
 from rag_eval_engine.models import Chunk, RetrievedChunk
 from rag_eval_engine.retrieval.bm25 import BM25Okapi
+from rag_eval_engine.retrieval.reader import Reader
 from rag_eval_engine.retrieval.rrf import reciprocal_rank_fusion
 from rag_eval_engine.store.base import DocumentStore
+
+# The reader reorders this many of the best fused candidates.
+READ_TOP = 20
 
 
 def cosine_similarity(left: list[float], right: list[float]) -> float:
@@ -29,12 +33,14 @@ class HybridRetriever:
         rrf_k: int = 60,
         bm25_k1: float = 1.5,
         bm25_b: float = 0.75,
+        reader: Reader | None = None,
     ) -> None:
         self.store = store
         self.embedder = embedder
         self.rrf_k = rrf_k
         self.bm25_k1 = bm25_k1
         self.bm25_b = bm25_b
+        self.reader = reader
 
     async def retrieve(self, query: str, *, k: int = 6) -> list[RetrievedChunk]:
         query_embedding = self.embedder.embed(query)
@@ -51,7 +57,13 @@ class HybridRetriever:
         bm25_scores, vector_scores, fused = self._fuse(query, query_embedding, chunks, bm25)
         position = {chunk.id: index for index, chunk in enumerate(chunks)}
 
-        ordered_ids = sorted(fused, key=lambda chunk_id: (-fused[chunk_id], chunk_id))[:k]
+        ordered_ids = sorted(fused, key=lambda chunk_id: (-fused[chunk_id], chunk_id))
+        if self.reader is not None:
+            pool = [chunks[position[chunk_id]] for chunk_id in ordered_ids[: max(k, READ_TOP)]]
+            texts = [f"{chunk.metadata.get('title', '')}: {chunk.text}" for chunk in pool]
+            order = np.argsort(-self.reader.score(query, texts), kind="stable")
+            ordered_ids = [pool[index].id for index in order]
+        ordered_ids = ordered_ids[:k]
         results: list[RetrievedChunk] = []
         for rank, chunk_id in enumerate(ordered_ids, start=1):
             index = position[chunk_id]
