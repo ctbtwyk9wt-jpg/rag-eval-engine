@@ -11,7 +11,7 @@
     "recall_at_10": 0.7816,
     "recall_at_100": 0.8859
   },
-  "vector": {
+  "vector_hash": {
     "ndcg_at_10": 0.3423,
     "ndcg_ci95": [
       0.2964,
@@ -20,13 +20,31 @@
     "recall_at_10": 0.4543,
     "recall_at_100": 0.6627
   },
-  "hybrid": {
-    "ndcg_at_10": 0.5229,
+  "hybrid_hash": {
+    "ndcg_at_10": 0.6416,
     "ndcg_ci95": [
-      0.4749,
-      0.5714
+      0.596,
+      0.6861
     ],
-    "recall_at_10": 0.6532,
-    "recall_at_100": 0.8869
+    "recall_at_10": 0.7916,
+    "recall_at_100": 0.8859
+  },
+  "vector_local": {
+    "ndcg_at_10": 0.6451,
+    "ndcg_ci95": [
+      0.5984,
+      0.6914
+    ],
+    "recall_at_10": 0.7833,
+    "recall_at_100": 0.925
+  },
+  "hybrid_local": {
+    "ndcg_at_10": 0.6891,
+    "ndcg_ci95": [
+      0.6436,
+      0.7312
+    ],
+    "recall_at_10": 0.8312,
+    "recall_at_100": 0.9583
   }
 }
