@@ -89,10 +89,8 @@ def test_eval_run_and_latest(client: TestClient) -> None:
     run = client.post("/api/eval/run", json={"k": 5})
     assert run.status_code == 200
     report = run.json()
-    assert report["n"] >= 15
-    assert report["recall_at_k"] >= 0.75
-    assert report["mrr"] >= 0.6
-    assert report["groundedness"] >= 0.7
+    assert report["n"] == 100
+    assert report["gate"]["passed"], report["gate"]
     latest = client.get("/api/eval/latest")
     assert latest.status_code == 200
     assert latest.json()["run_id"] == report["run_id"]

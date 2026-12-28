@@ -8,6 +8,13 @@ from rag_eval_engine.models import Citation, CitationVerification, RetrievedChun
 from rag_eval_engine.textutil import content_tokens, split_sentences
 
 CITATION_RE = re.compile(r"\[(\d+)\]")
+REFUSAL_RE = re.compile(
+    r"could not find|cannot (?:find|answer|determine)|can't (?:find|answer|determine)"
+    r"|no (?:relevant )?information|not enough information|insufficient (?:context|information)"
+    r"|context is insufficient"
+    r"|(?:does|do) not (?:contain|mention|include|specify|provide|state|say)",
+    re.IGNORECASE,
+)
 
 
 def extract_citation_indices(answer: str) -> list[int]:
@@ -17,6 +24,12 @@ def extract_citation_indices(answer: str) -> list[int]:
         if index not in seen:
             seen.append(index)
     return seen
+
+
+def is_refusal(answer: str) -> bool:
+    """Whether the answer declines to answer. It matches wording: a heuristic for real LLMs."""
+    first = next(iter(split_sentences(CITATION_RE.sub("", answer))), "")
+    return not first or REFUSAL_RE.search(first) is not None
 
 
 def build_citations(chunks: list[RetrievedChunk]) -> list[Citation]:

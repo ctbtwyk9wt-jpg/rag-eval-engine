@@ -190,6 +190,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 if payload.min_groundedness is not None
                 else settings.eval_min_groundedness
             ),
+            min_answer_accuracy=(
+                payload.min_answer_accuracy
+                if payload.min_answer_accuracy is not None
+                else settings.eval_min_answer_accuracy
+            ),
         )
         report["gate"] = gate
         engine.metrics.inc("rag_eval_runs_total")

@@ -23,13 +23,7 @@ jobs:
       - name: Pytest
         run: pytest -q
       - name: Evaluation regression gate
-        run: >
-          python -m rag_eval_engine.eval
-          --fail-under
-          --min-recall 0.75
-          --min-mrr 0.60
-          --min-ndcg 0.70
-          --min-groundedness 0.70
+        run: python -m rag_eval_engine.eval --fail-under --quiet
 
   docker:
     runs-on: ubuntu-latest

@@ -8,6 +8,8 @@ import sys
 from pathlib import Path
 
 from rag_eval_engine.engine import Engine
+from rag_eval_engine.eval.ablation import compare_retrievers
+from rag_eval_engine.eval.dataset import load_golden_dataset
 from rag_eval_engine.eval.report import render_json, render_markdown
 from rag_eval_engine.eval.runner import gate_report, run_evaluation
 from rag_eval_engine.logging import configure_logging
@@ -25,6 +27,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--min-mrr", type=float, default=None)
     parser.add_argument("--min-ndcg", type=float, default=None)
     parser.add_argument("--min-groundedness", type=float, default=None)
+    parser.add_argument("--min-answer-accuracy", type=float, default=None)
     parser.add_argument(
         "--fail-under",
         action="store_true",
@@ -49,6 +52,8 @@ async def _run(args: argparse.Namespace) -> int:
             k=args.k,
             dataset_path=args.dataset,
         )
+        examples = load_golden_dataset(args.dataset or settings.resolved_golden_dataset_path)
+        report["retrievers"] = await compare_retrievers(engine, examples, k=report["k"])
     finally:
         await engine.stop()
 
@@ -58,12 +63,18 @@ async def _run(args: argparse.Namespace) -> int:
     min_groundedness = (
         settings.eval_min_groundedness if args.min_groundedness is None else args.min_groundedness
     )
+    min_answer_accuracy = (
+        settings.eval_min_answer_accuracy
+        if args.min_answer_accuracy is None
+        else args.min_answer_accuracy
+    )
     gate = gate_report(
         report,
         min_recall=min_recall,
         min_mrr=min_mrr,
         min_ndcg=min_ndcg,
         min_groundedness=min_groundedness,
+        min_answer_accuracy=min_answer_accuracy,
     )
     markdown = render_markdown(report, gate)
     payload = render_json(report, gate)
@@ -80,7 +91,13 @@ async def _run(args: argparse.Namespace) -> int:
 
     enforce = args.fail_under or any(
         value is not None
-        for value in (args.min_recall, args.min_mrr, args.min_ndcg, args.min_groundedness)
+        for value in (
+            args.min_recall,
+            args.min_mrr,
+            args.min_ndcg,
+            args.min_groundedness,
+            args.min_answer_accuracy,
+        )
     )
     if enforce and not gate["passed"]:
         print("EVAL GATE FAILED", file=sys.stderr)

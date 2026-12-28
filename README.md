@@ -34,33 +34,59 @@ Request flow:
 1. Documents are parsed from Markdown, plain text, or JSON, chunked with overlap, and upserted by content hash.
 2. Retrieval scores every candidate with Okapi BM25 and cosine similarity, then fuses the ranked lists with RRF (`k = 60`).
 3. Generation emits inline citations (`[1]`, `[2]`) and a post-check flags hallucinated citation indices.
-4. The eval harness scores Recall@K, MRR, NDCG@K, citation coverage, groundedness, and latency percentiles.
+4. The eval harness scores retrieval against quoted evidence, correct answers, refusals, groundedness, and latency.
 
-## Verified evaluation report
+## Evaluation
 
-Measured locally with:
+100 questions over 28 documents of a made-up company, `K = 5` of 38 chunks, default configuration (in-memory store, hashing embedder, extractive generator). A chunk counts only if it contains the quote that answers the question. An answer counts only if it states the right value and not a competing one.
 
-```bash
-python -m rag_eval_engine.eval --fail-under --min-recall 0.75 --min-mrr 0.60 --min-ndcg 0.70 --min-groundedness 0.70
-```
+| Question type | Questions | Recall@5 | MRR | Answers correct |
+| --- | ---: | ---: | ---: | ---: |
+| Lookup: uses the words of the document | 20 | 1.00 | 0.95 | 100% |
+| Conflict: an old policy or a sister product says otherwise | 15 | 1.00 | 0.75 | 53% |
+| Multi: needs two passages | 15 | 0.80 | 0.96 | 33% |
+| Noisy: typos and chat shorthand | 10 | 0.80 | 0.80 | 60% |
+| Paraphrase: same meaning, other words | 20 | 0.25 | 0.12 | 0% |
+| **All answerable** (95% CI) | **80** | **0.75** (0.66–0.84) | **0.69** (0.60–0.78) | **49%** (38–60%) |
 
-Backend `memory`, embeddings `hash`, generator `extractive`, `K = 5`, 20 golden questions over `data/sample_docs/`.
+On 20 more questions the documents hold no answer, and the right reply is to say so. The default generator refuses **0 of 20**.
 
-| Metric | Value |
-| --- | ---: |
-| Recall@K | 1.0000 |
-| MRR | 1.0000 |
-| NDCG@K | 1.0000 |
-| Citation coverage | 1.0000 |
-| Token groundedness | 1.0000 |
-| Claim groundedness | 1.0000 |
-| Groundedness | 1.0000 |
-| Must-include rate | 1.0000 |
-| Citation OK rate | 1.0000 |
-| Latency P50 | 11.745 ms |
-| Latency P95 | 12.080 ms |
+### What this shows
 
-CI gate thresholds: Recall@K ≥ 0.75, MRR ≥ 0.60, NDCG@K ≥ 0.70, groundedness ≥ 0.70. The command exits non-zero if any check fails.
+- **It matches words, not meaning.** Ask how often keys "must be rotated" and it is right. Ask how often to "swap out our access credentials" and it is lost.
+- **It never says "I don't know".** Asked who won the 2022 World Cup, it replies "Frankfurt and Singapore can be chosen when the workspace is created" and cites a source.
+- **Groundedness of 1.00 proves nothing here.** The extractive generator copies sentences from the context, so it is always grounded, including in the World Cup answer.
+- **The hybrid does not beat plain BM25 with the default embedder.** Recall is 0.75 against 0.78 here, which is within noise. On a public benchmark the gap is clear.
+
+### A public benchmark
+
+`python evals/scifact.py` ranks 5,183 abstracts for the 300 claims of [SciFact](https://github.com/allenai/scifact), the split used by BEIR.
+
+| Retriever | nDCG@10 | 95% CI | Recall@100 |
+| --- | ---: | --- | ---: |
+| BM25 | 0.664 | 0.617–0.710 | 0.886 |
+| Hashing vectors | 0.342 | 0.296–0.391 | 0.663 |
+| Hybrid (RRF) | 0.523 | 0.475–0.571 | 0.887 |
+
+[BEIR](https://arxiv.org/abs/2104.08663) reports 0.665 for BM25, so the lexical half works as it should. The hashing embedder is there to run without keys or downloads. It knows nothing about meaning, and fusing it in at equal weight pulls good results down. Use a real embedding model in production; the hosted ones have not been scored yet.
+
+### Why an earlier version reported 1.0000 everywhere
+
+The first 20 questions, now the "Lookup" row, were the whole test. They shared 80% of their content words with the documents, any chunk of the right file counted as a hit, and 5 of only 22 chunks were returned. To compare the gates, the system was broken in five ways:
+
+| Breakage | Old gate | New gate |
+| --- | --- | --- |
+| BM25 returns zeros | caught | caught |
+| BM25 ignores how rare a word is | missed | caught |
+| The generator ignores the question | missed | caught |
+| Only one chunk is returned | missed | caught |
+| The tokenizer drops digits | missed | caught |
+
+The new gate missed the second one at first. The default configuration is deterministic, so the thresholds now sit less than one question below its scores.
+
+### Limits
+
+The new questions and documents were committed before the first run, and none was changed after it. Still, both come from the same author, in English, about one fictional company. Refusals are recognised by wording, which will need checking against a real LLM.
 
 ## Quickstart
 
@@ -124,8 +150,15 @@ Each retrieved chunk includes `bm25_score`, `vector_score`, and `rrf_score`.
 ## Evaluation CLI
 
 ```bash
-python -m rag_eval_engine.eval --fail-under \
-  --min-recall 0.75 --min-mrr 0.60 --min-ndcg 0.70 --min-groundedness 0.70
+python -m rag_eval_engine.eval --fail-under
+```
+
+Thresholds come from `EVAL_MIN_*` in the environment (defaults in `settings.py`) or from flags such as `--min-recall 0.74`. A question in `evals/golden_dataset.jsonl` looks like this:
+
+```json
+{"id": "c01", "category": "conflict", "query": "How often do API keys have to be rotated today?",
+ "evidence": [{"authentication.md": "rotated every 90 days"}],
+ "must_include": ["90 days"], "must_exclude": ["180 days"]}
 ```
 
 The CLI prints a Markdown summary and JSON payload, writes `reports/eval-latest.md` and `reports/eval-latest.json`, and exits `1` when `--fail-under` is set and a threshold is missed. The same runner is available as `rag-eval`.
@@ -136,10 +169,10 @@ The CLI prints a Markdown summary and JSON payload, writes `reports/eval-latest.
 ruff check .
 ruff format --check .
 pytest
-python -m rag_eval_engine.eval --fail-under --min-recall 0.75 --min-mrr 0.60 --min-groundedness 0.70
+python -m rag_eval_engine.eval --fail-under
 ```
 
-The suite covers chunking, BM25, RRF, hybrid ranking, citation verification, API routes, SSE streaming, metric math, and the eval regression gate. Tests are deterministic and do not call external model APIs.
+The suite covers chunking, BM25, RRF, hybrid ranking, citation verification, API routes, SSE streaming, metric math, the evidence behind every golden question, the eval regression gate, and the numbers in this README. Tests are deterministic and do not call external model APIs.
 
 ## Project layout
 
@@ -147,6 +180,7 @@ The suite covers chunking, BM25, RRF, hybrid ranking, citation verification, API
 src/rag_eval_engine/   FastAPI app, retrieval, generation, eval harness
 data/sample_docs/      Curated Helios knowledge base
 evals/golden_dataset.jsonl
+evals/scifact.py       Public benchmark, downloaded on first run
 migrations/001_init.sql
 docker-compose.yml
 .github/workflows/ci.yml

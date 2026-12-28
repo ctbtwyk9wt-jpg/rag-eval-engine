@@ -4,14 +4,23 @@ from __future__ import annotations
 
 import time
 import uuid
+from collections.abc import Iterable
 from datetime import UTC, datetime
 from typing import Any
 
 from rag_eval_engine.engine import Engine
-from rag_eval_engine.eval.dataset import GoldenExample, load_golden_dataset
-from rag_eval_engine.eval.metrics import mrr, ndcg_at_k, percentile, recall_at_k
-from rag_eval_engine.generation.citations import claim_groundedness, token_groundedness
+from rag_eval_engine.eval.dataset import load_golden_dataset
+from rag_eval_engine.eval.metrics import (
+    answer_is_correct,
+    bootstrap_ci,
+    evidence_scores,
+    new_facts_by_rank,
+    percentile,
+)
+from rag_eval_engine.generation.citations import claim_groundedness, is_refusal, token_groundedness
 from rag_eval_engine.settings import Settings
+
+RETRIEVAL = ("recall_at_k", "mrr", "ndcg_at_k")
 
 
 async def run_evaluation(
@@ -32,54 +41,75 @@ async def run_evaluation(
         result = await engine.query(example.query, k=example.k or eval_k)
         latency_ms = (time.perf_counter() - started) * 1000
         latencies.append(latency_ms)
-        retrieved_sources = _unique_sources(result.retrieved)
-        relevant = example.relevant_sources
+        row_k = example.k or eval_k
+        scores: dict[str, float | None] = dict.fromkeys(RETRIEVAL)
+        answer_correct = None
+        refused = is_refusal(result.answer)
+        if example.answerable:
+            found = new_facts_by_rank(result.retrieved, example.evidence)
+            exact = evidence_scores(found, len(example.evidence), row_k)
+            scores = {name: round(value, 4) for name, value in exact.items()}
+            answer_correct = not refused and answer_is_correct(
+                result.answer, example.must_include, example.must_exclude
+            )
         row = {
             "id": example.id,
+            "category": example.category,
             "query": example.query,
-            "k": example.k or eval_k,
-            "relevant_sources": relevant,
-            "retrieved_sources": retrieved_sources,
-            "recall_at_k": round(recall_at_k(retrieved_sources, relevant, example.k or eval_k), 4),
-            "mrr": round(mrr(retrieved_sources, relevant), 4),
-            "ndcg_at_k": round(ndcg_at_k(retrieved_sources, relevant, example.k or eval_k), 4),
+            "k": row_k,
+            "answerable": example.answerable,
+            "evidence": example.evidence,
+            "retrieved_sources": [chunk.source for chunk in result.retrieved],
+            **scores,
+            "answer_correct": answer_correct,
+            "refused": refused,
             "citation_coverage": result.citation_verification.coverage,
             "citation_ok": result.citation_verification.ok,
             "hallucinated_citations": result.citation_verification.hallucinated_indices,
             "token_groundedness": token_groundedness(result.answer, result.retrieved),
             "claim_groundedness": claim_groundedness(result.answer, result.retrieved),
             "groundedness": result.groundedness,
-            "must_include_hit": _must_include_hit(result.answer, example),
             "latency_ms": round(latency_ms, 3),
             "answer": result.answer,
         }
         rows.append(row)
 
+    answerable = [row for row in rows if row["answerable"]]
     summary = {
         "run_id": uuid.uuid4().hex,
         "created_at": datetime.now(UTC).isoformat(),
         "k": eval_k,
         "n": len(rows),
+        "n_answerable": len(answerable),
+        "chunks": len(await engine.store.list_chunks()),
         "backend": engine.store.backend_name,
         "embedding_provider": engine.embedder.name,
         "llm_provider": engine.generator.name,
-        "recall_at_k": _mean(row["recall_at_k"] for row in rows),
-        "mrr": _mean(row["mrr"] for row in rows),
-        "ndcg_at_k": _mean(row["ndcg_at_k"] for row in rows),
+        **_quality(rows),
+        "ci95": {
+            name: bootstrap_ci([float(row[name]) for row in answerable])
+            for name in (*RETRIEVAL, "answer_correct")
+        },
+        "by_category": {
+            category: {
+                "n": sum(row["category"] == category for row in rows),
+                **_quality([row for row in rows if row["category"] == category]),
+            }
+            for category in dict.fromkeys(row["category"] for row in rows)
+        },
         "citation_coverage": _mean(row["citation_coverage"] for row in rows),
         "token_groundedness": _mean(row["token_groundedness"] for row in rows),
         "claim_groundedness": _mean(row["claim_groundedness"] for row in rows),
         "groundedness": _mean(row["groundedness"] for row in rows),
-        "must_include_rate": _mean(1.0 if row["must_include_hit"] else 0.0 for row in rows),
         "citation_ok_rate": _mean(1.0 if row["citation_ok"] else 0.0 for row in rows),
         "latency_p50_ms": round(percentile(latencies, 50), 3),
         "latency_p95_ms": round(percentile(latencies, 95), 3),
         "examples": rows,
     }
     await engine.store.save_eval_report(summary)
-    engine.metrics.set_gauge("rag_eval_recall_at_k", summary["recall_at_k"])
-    engine.metrics.set_gauge("rag_eval_mrr", summary["mrr"])
-    engine.metrics.set_gauge("rag_eval_groundedness", summary["groundedness"])
+    for name in ("recall_at_k", "mrr", "groundedness", "answer_accuracy", "refusal_rate"):
+        if summary[name] is not None:
+            engine.metrics.set_gauge(f"rag_eval_{name}", summary[name])
     return summary
 
 
@@ -90,50 +120,37 @@ def gate_report(
     min_mrr: float,
     min_ndcg: float,
     min_groundedness: float,
+    min_answer_accuracy: float,
 ) -> dict[str, Any]:
-    checks = {
-        "recall_at_k": {
-            "value": report["recall_at_k"],
-            "threshold": min_recall,
-            "passed": report["recall_at_k"] >= min_recall,
-        },
-        "mrr": {
-            "value": report["mrr"],
-            "threshold": min_mrr,
-            "passed": report["mrr"] >= min_mrr,
-        },
-        "ndcg_at_k": {
-            "value": report["ndcg_at_k"],
-            "threshold": min_ndcg,
-            "passed": report["ndcg_at_k"] >= min_ndcg,
-        },
-        "groundedness": {
-            "value": report["groundedness"],
-            "threshold": min_groundedness,
-            "passed": report["groundedness"] >= min_groundedness,
-        },
+    thresholds = {
+        "recall_at_k": min_recall,
+        "mrr": min_mrr,
+        "ndcg_at_k": min_ndcg,
+        "answer_accuracy": min_answer_accuracy,
+        "groundedness": min_groundedness,
     }
-    passed = all(item["passed"] for item in checks.values())
-    return {"passed": passed, "checks": checks}
+    checks = {
+        name: {
+            "value": report[name],
+            "threshold": threshold,
+            "passed": report[name] is not None and report[name] >= threshold,
+        }
+        for name, threshold in thresholds.items()
+    }
+    return {"passed": all(item["passed"] for item in checks.values()), "checks": checks}
 
 
-def _unique_sources(retrieved) -> list[str]:  # type: ignore[no-untyped-def]
-    seen: list[str] = []
-    for chunk in retrieved:
-        if chunk.source not in seen:
-            seen.append(chunk.source)
-    return seen
+def _quality(rows: list[dict[str, Any]]) -> dict[str, float | None]:
+    """Retrieval and answers are judged on answerable questions, refusals on the rest."""
+    answerable = [row for row in rows if row["answerable"]]
+    unanswerable = [row for row in rows if not row["answerable"]]
+    return {
+        **{name: _mean(row[name] for row in answerable) for name in RETRIEVAL},
+        "answer_accuracy": _mean(float(row["answer_correct"]) for row in answerable),
+        "refusal_rate": _mean(float(row["refused"]) for row in unanswerable),
+    }
 
 
-def _must_include_hit(answer: str, example: GoldenExample) -> bool:
-    if not example.must_include:
-        return True
-    lowered = answer.lower()
-    return all(needle.lower() in lowered for needle in example.must_include)
-
-
-def _mean(values) -> float:  # type: ignore[no-untyped-def]
+def _mean(values: Iterable[float]) -> float | None:
     sequence = list(values)
-    if not sequence:
-        return 0.0
-    return round(sum(sequence) / len(sequence), 4)
+    return round(sum(sequence) / len(sequence), 4) if sequence else None

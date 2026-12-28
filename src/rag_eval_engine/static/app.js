@@ -148,22 +148,26 @@ function focusChunk(index) {
   }
 }
 
+// Retrieval scores do not exist for questions that have no answer in the documents.
+function score(value, digits) {
+  return value === null || value === undefined ? "–" : Number(value).toFixed(digits);
+}
+
 function renderScorecard(report) {
   const gate = report.gate || { checks: {} };
   const metrics = [
     ["Recall@K", report.recall_at_k, gate.checks?.recall_at_k],
     ["MRR", report.mrr, gate.checks?.mrr],
     ["NDCG@K", report.ndcg_at_k, gate.checks?.ndcg_at_k],
+    ["Answers correct", report.answer_accuracy, gate.checks?.answer_accuracy],
+    ["Refusals when no answer", report.refusal_rate, null],
     ["Groundedness", report.groundedness, gate.checks?.groundedness],
-    ["Citation coverage", report.citation_coverage, null],
     ["P95 latency", report.latency_p95_ms, null],
   ];
   $("scorecard").innerHTML = metrics
     .map(([label, value, check]) => {
       const klass = check ? (check.passed ? "pass" : "fail") : "";
-      const formatted = label.includes("latency")
-        ? `${Number(value).toFixed(1)} ms`
-        : Number(value).toFixed(3);
+      const formatted = label.includes("latency") ? `${Number(value).toFixed(1)} ms` : score(value, 3);
       return `<div class="metric ${klass}"><span>${label}</span><strong>${formatted}</strong></div>`;
     })
     .join("");
@@ -173,15 +177,16 @@ function renderScorecard(report) {
       (row) => `
       <tr>
         <td>${escapeHtml(row.id)}</td>
-        <td>${Number(row.recall_at_k).toFixed(2)}</td>
-        <td>${Number(row.mrr).toFixed(2)}</td>
-        <td>${Number(row.groundedness).toFixed(2)}</td>
+        <td title="${escapeHtml(row.query)}">${escapeHtml(row.category)}</td>
+        <td>${score(row.recall_at_k, 2)}</td>
+        <td>${score(row.mrr, 2)}</td>
+        <td>${(row.answerable ? row.answer_correct : row.refused) ? "✓" : "✗"}</td>
       </tr>`
     )
     .join("");
   $("evalTable").innerHTML = `
     <table>
-      <thead><tr><th>ID</th><th>Recall</th><th>MRR</th><th>Gnd</th></tr></thead>
+      <thead><tr><th>ID</th><th>Type</th><th>Recall</th><th>MRR</th><th>Right</th></tr></thead>
       <tbody>${rows}</tbody>
     </table>
   `;

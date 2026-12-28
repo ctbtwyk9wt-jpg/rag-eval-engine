@@ -12,3 +12,4 @@ reports
 tests
 *.md
 !README.md
+evals/.cache

@@ -5,15 +5,32 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class GoldenExample(BaseModel):
+    """One question and what a correct answer must rest on.
+
+    ``evidence`` is a list of facts the answer needs. Each fact maps a source to the exact quote
+    that states it; when several sources state the same fact, any of them counts. An empty list
+    says the knowledge base does not hold the answer, so the only correct reply is a refusal.
+    """
+
+    # An unknown field is a typo or an older format. Reading it as "no evidence" would silently turn
+    # the question into an unanswerable one.
+    model_config = ConfigDict(extra="forbid")
+
     id: str
     query: str
-    relevant_sources: list[str]
-    must_include: list[str] = Field(default_factory=list)
+    evidence: list[dict[str, str]]
+    category: str = "uncategorised"
+    must_include: list[str | list[str]] = Field(default_factory=list)
+    must_exclude: list[str] = Field(default_factory=list)
     k: int | None = None
+
+    @property
+    def answerable(self) -> bool:
+        return bool(self.evidence)
 
 
 def load_golden_dataset(path: Path) -> list[GoldenExample]:
