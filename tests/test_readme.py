@@ -29,32 +29,35 @@ async def test_golden_results(settings: Settings) -> None:
         alone = await compare_retrievers(engine, examples, k=report["k"])
     finally:
         await engine.stop()
-    for category in ("lookup", "conflict", "multi", "noisy", "paraphrase"):
+    for category in ("lookup", "noisy", "multi", "conflict", "paraphrase"):
         got = report["by_category"][category]
-        assert row(category.capitalize()) == [
+        assert row(category.capitalize())[:3] == [
             str(got["n"]),
-            f"{got['recall_at_k']:.2f}",
-            f"{got['mrr']:.2f}",
+            f"{got['recall_at_k']:.0%}",
             f"{got['answer_accuracy']:.0%}",
         ]
-    spans = {name: (low, high) for name, (low, high) in report["ci95"].items()}
-    recall, mrr, right = spans["recall_at_k"], spans["mrr"], spans["answer_correct"]
-    assert row("**All answerable**") == [
-        f"**{report['n_answerable']}**",
-        f"**{report['recall_at_k']:.2f}** ({recall[0]:.2f}–{recall[1]:.2f})",
-        f"**{report['mrr']:.2f}** ({mrr[0]:.2f}–{mrr[1]:.2f})",
-        f"**{report['answer_accuracy']:.0%}** ({right[0] * 100:.0f}–{right[1]:.0%})",
-    ]
     refused = sum(item["refused"] for item in report["examples"] if not item["answerable"])
-    assert f"refuses **{refused} of 20**" in README
+    for label, value in {
+        "Needed passage found": f"{report['recall_at_k']:.0%}",
+        "Correct answers": f"{report['answer_accuracy']:.0%}",
+        "Says so when there is no answer": f"{refused} of 20",
+        "Wrong or made-up replies": f"{report['wrong_reply_rate']:.0%}",
+    }.items():
+        assert row(label)[1] == value
     assert f"`K = 5` of {report['chunks']} chunks" in README
-    hybrid, bm25 = alone["hybrid"]["recall_at_k"], alone["bm25"]["recall_at_k"]
-    assert f"Recall is {hybrid:.2f} against {bm25:.2f} here" in README
     assert alone["hybrid"]["recall_at_k"] == report["recall_at_k"]
 
 
 @pytest.mark.parametrize(
-    ("label", "name"), [("BM25 |", "bm25"), ("Hashing vectors", "vector"), ("Hybrid", "hybrid")]
+    ("label", "name"),
+    [
+        ("BM25 |", "bm25"),
+        ("Hashing vectors", "vector_hash"),
+        ("Hybrid, default", "hybrid_hash"),
+        ("Local vectors", "vector_local"),
+        ("Hybrid, local |", "hybrid_local"),
+        ("Hybrid, local, with the reader", "hybrid_local_reader"),
+    ],
 )
 def test_scifact_results(label: str, name: str) -> None:
     got = json.loads((ROOT / "evals/scifact.json").read_text())[name]

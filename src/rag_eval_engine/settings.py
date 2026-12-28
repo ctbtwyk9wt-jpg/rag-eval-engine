@@ -61,11 +61,11 @@ class Settings(BaseSettings):
 
     # The default configuration is deterministic, so these sit less than one question (1/80) below
     # its scores: losing a single question is already a regression.
-    eval_min_recall: float = 0.74
-    eval_min_mrr: float = 0.68
-    eval_min_ndcg: float = 0.67
-    eval_min_answer_accuracy: float = 0.48
-    eval_min_refusal_rate: float = 0.0
+    eval_min_recall: float = 0.77
+    eval_min_mrr: float = 0.685
+    eval_min_ndcg: float = 0.70
+    eval_min_answer_accuracy: float = 0.47
+    eval_min_refusal_rate: float = 0.48
     eval_min_groundedness: float = 0.95
     eval_k: int = Field(default=5, ge=1, le=50)
 

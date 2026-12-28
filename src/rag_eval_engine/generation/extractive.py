@@ -42,7 +42,7 @@ QUERY_STOPWORDS = {
 MAX_SENTENCES = 3
 KEEP_WITHIN = 3.0
 
-UNSURE = "I could not find a clear answer in the documents. The closest passage says: "
+UNSURE = "I could not find a clear answer in the documents. The closest passages say: "
 
 
 class ExtractiveGenerator:
