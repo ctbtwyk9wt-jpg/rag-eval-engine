@@ -11,7 +11,14 @@ from rag_eval_engine.ingestion.chunking import chunk_document
 from rag_eval_engine.ingestion.loaders import load_path
 
 ROOT = Path(__file__).resolve().parents[1]
-ROWS = [json.loads(line) for line in (ROOT / "evals/golden_dataset.jsonl").read_text().splitlines()]
+
+
+def load(name: str) -> list[dict]:
+    return [json.loads(line) for line in (ROOT / "evals" / name).read_text().splitlines()]
+
+
+ROWS = load("golden_dataset.jsonl")
+DEV = load("dev_dataset.jsonl")
 
 
 @pytest.fixture(scope="module")
@@ -50,7 +57,7 @@ def test_shape() -> None:
     }
 
 
-@pytest.mark.parametrize("row", ROWS, ids=lambda row: row["id"])
+@pytest.mark.parametrize("row", ROWS + DEV, ids=lambda row: row["id"])
 def test_evidence_is_real(row: dict, chunks: list[tuple[str, str]]) -> None:
     if row["category"] == "unanswerable":
         assert not row["evidence"] and not row["must_include"]
@@ -71,3 +78,13 @@ def test_evidence_is_real(row: dict, chunks: list[tuple[str, str]]) -> None:
         assert any(re.search(re.escape(option), context, re.IGNORECASE) for option in options)
     for needle in row.get("must_exclude", []):
         assert all(needle not in text for group in row["evidence"] for text in group.values())
+
+
+def test_tuning_questions_share_nothing_with_the_test() -> None:
+    def quotes(rows: list[dict]) -> set[tuple[str, str]]:
+        return {pair for row in rows for fact in row["evidence"] for pair in fact.items()}
+
+    assert not {row["query"] for row in ROWS} & {row["query"] for row in DEV}
+    for source, text in quotes(DEV):
+        for other_source, other in quotes(ROWS):
+            assert source != other_source or (text not in other and other not in text)

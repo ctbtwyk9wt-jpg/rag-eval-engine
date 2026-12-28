@@ -1,0 +1,60 @@
+{"id": "d01", "category": "lookup", "query": "What does overage cost per additional million query tokens?", "evidence": [{"billing.md": "$0.40 per additional million query tokens"}], "must_include": ["0.40"]}
+{"id": "d02", "category": "lookup", "query": "What encryption protects raw prompts at rest?", "evidence": [{"data-retention.md": "AES-256-GCM"}], "must_include": ["AES-256-GCM"]}
+{"id": "d03", "category": "lookup", "query": "How often do synthetic probes measure availability?", "evidence": [{"slos.md": "every 30 seconds from three regions"}], "must_include": ["30 seconds"]}
+{"id": "d04", "category": "lookup", "query": "What is the recommended Prometheus scrape interval?", "evidence": [{"observability.md": "Scrape interval recommendations are 15 seconds"}], "must_include": ["15 seconds"]}
+{"id": "d05", "category": "lookup", "query": "How many queries can one batch job contain?", "evidence": [{"slos-batch.md": "up to 100,000 queries"}], "must_include": ["100,000"]}
+{"id": "d06", "category": "lookup", "query": "How long is a major version of the client library supported?", "evidence": [{"sdk.md": "supported for 18 months"}], "must_include": ["18 months"]}
+{"id": "d07", "category": "lookup", "query": "Where are rate-limit counters stored?", "evidence": [{"rate-limiting.md": "counters are stored in Redis"}], "must_include": ["Redis"]}
+{"id": "d08", "category": "lookup", "query": "How many files may a single ingestion request carry?", "evidence": [{"ingestion-formats.md": "up to 100 files"}], "must_include": ["100 files"]}
+{"id": "d09", "category": "paraphrase", "query": "How much warning do we get before our credentials stop working?", "evidence": [{"authentication.md": "rotation reminder 14 days before expiry"}], "must_include": ["14 days"], "must_exclude": ["30 days"]}
+{"id": "d10", "category": "paraphrase", "query": "If your logs leaked, could somebody read our secret token in them?", "evidence": [{"authentication.md": "only the last four characters are retained"}], "must_include": ["last four characters"]}
+{"id": "d11", "category": "paraphrase", "query": "When does the bill arrive?", "evidence": [{"billing.md": "issued on the second business day of the month"}], "must_include": ["second business day"]}
+{"id": "d12", "category": "paraphrase", "query": "I typed the wrong code too many times. When can I try again?", "evidence": [{"sso.md": "lock the account for 15 minutes"}], "must_include": ["15 minutes"]}
+{"id": "d13", "category": "paraphrase", "query": "I went to lunch and now it wants me to prove who I am again. Why?", "evidence": [{"sso.md": "After 30 minutes without activity"}], "must_include": ["30 minutes"]}
+{"id": "d14", "category": "paraphrase", "query": "The same notification reached us twice. How do we ignore the copy?", "evidence": [{"webhooks.md": "Use the event ID to discard duplicates"}], "must_include": ["event ID"]}
+{"id": "d15", "category": "paraphrase", "query": "Do you ever practise recovering everything from scratch?", "evidence": [{"backup-and-recovery.md": "rehearsed every quarter"}], "must_include": ["every quarter"]}
+{"id": "d16", "category": "paraphrase", "query": "I think you gave my problem too little urgency. Who can take another look?", "evidence": [{"support-plans.md": "ask the duty manager to review it"}], "must_include": ["duty manager"]}
+{"id": "d17", "category": "paraphrase", "query": "Will we hear about it before you hand our information to another vendor?", "evidence": [{"subprocessors.md": "30 days in advance"}], "must_include": ["30 days"]}
+{"id": "d18", "category": "paraphrase", "query": "Will an engineer be woken in the middle of the night for a serious failure?", "evidence": [{"oncall.txt": "Quiet hours do not apply to SEV-1 or SEV-2"}], "must_include": ["Quiet hours do not apply"]}
+{"id": "d19", "category": "paraphrase", "query": "What do I do if my text uses some exotic character set?", "evidence": [{"ingestion-formats.md": "Files must be UTF-8"}], "must_include": ["UTF-8"]}
+{"id": "d20", "category": "paraphrase", "query": "Can I move to a smaller subscription right now?", "evidence": [{"billing-faq.md": "A downgrade waits for the first day of the next month"}], "must_include": ["first day of the next month"]}
+{"id": "d21", "category": "paraphrase", "query": "How regularly will clients hear from us while everything is broken?", "evidence": [{"incident-response.md": "published every 30 minutes"}], "must_include": ["30 minutes"]}
+{"id": "d22", "category": "paraphrase", "query": "Does one greedy integration slow down all the others in the same team?", "evidence": [{"rate-limiting.md": "prevent a single noisy key from starving sibling keys"}], "must_include": ["noisy key"]}
+{"id": "d23", "category": "conflict", "query": "How long should a client back off when the Edge budget is exhausted?", "evidence": [{"rate-limiting-edge.md": "back off for 10 seconds"}], "must_include": ["10 seconds"]}
+{"id": "d24", "category": "conflict", "query": "How many reviewers did promotion need on the retired VM fleet?", "evidence": [{"deployments-legacy.md": "needed two reviewers"}], "must_include": ["two reviewers"]}
+{"id": "d25", "category": "conflict", "query": "What did support engineers outside Frankfurt get to see?", "evidence": [{"data-retention-eu.md": "see metadata only"}], "must_include": ["metadata only"]}
+{"id": "d26", "category": "conflict", "query": "What caused the May 2026 ingestion incident?", "evidence": [{"incident-2026-05-19.md": "embedding queue filled the Redis instance"}], "must_include": ["embedding queue"], "must_exclude": ["TLS"]}
+{"id": "d27", "category": "conflict", "query": "What caused the outage of 11 February 2026?", "evidence": [{"incident-2026-02-11.md": "An expired TLS certificate"}], "must_include": ["TLS certificate"], "must_exclude": ["embedding queue"]}
+{"id": "d28", "category": "conflict", "query": "What was the default chunk size before January 2026?", "evidence": [{"changelog.md": "dropped from 1,000 to 700 characters"}], "must_include": ["1,000"]}
+{"id": "d29", "category": "multi", "query": "How soon do most batch jobs finish, and how often are snapshots of the document store taken?", "evidence": [{"slos-batch.md": "within 6 hours"}, {"backup-and-recovery.md": "taken every 6 hours"}], "must_include": ["within 6 hours", "every 6 hours"]}
+{"id": "d30", "category": "multi", "query": "When does break-glass access expire, and when does an export URL expire?", "evidence": [{"rbac.md": "expires after 4 hours"}, {"data-retention.md": "expires after 1 hour"}], "must_include": ["4 hours", "1 hour"]}
+{"id": "d31", "category": "noisy", "query": "bank transfer monthly plan??", "evidence": [{"billing-faq.md": "only on annual contracts"}], "must_include": ["annual contracts"]}
+{"id": "d32", "category": "noisy", "query": "slow querys logged from how many sec", "evidence": [{"observability.md": "Slow queries above 1 second"}], "must_include": ["1 second"]}
+{"id": "d33", "category": "noisy", "query": "growth plan tokens a month", "evidence": [{"quotas.json": "12000000 query tokens"}], "must_include": ["12000000"]}
+{"id": "d34", "category": "noisy", "query": "postmortem deadline sev1", "evidence": [{"incident-response.md": "within 3 business days"}], "must_include": ["3 business days"]}
+{"id": "d35", "category": "noisy", "query": "403 meaning", "evidence": [{"authentication.md": "returns HTTP 403"}], "must_include": ["scope"]}
+{"id": "d36", "category": "noisy", "query": "who can manage api keyz", "evidence": [{"rbac.md": "Admins manage API keys"}], "must_include": ["Admins"]}
+{"id": "d37", "category": "unanswerable", "query": "What does the enterprise plan cost?", "evidence": [], "must_include": []}
+{"id": "d38", "category": "unanswerable", "query": "Is Helios certified for ISO 27001?", "evidence": [], "must_include": []}
+{"id": "d39", "category": "unanswerable", "query": "Which programming language is the Helios API written in?", "evidence": [], "must_include": []}
+{"id": "d40", "category": "unanswerable", "query": "How many customers does Helios have?", "evidence": [], "must_include": []}
+{"id": "d41", "category": "unanswerable", "query": "What is the email address of the billing team?", "evidence": [], "must_include": []}
+{"id": "d42", "category": "unanswerable", "query": "How many engineers are on the on-call rota?", "evidence": [], "must_include": []}
+{"id": "d43", "category": "unanswerable", "query": "Does Helios support Oracle as a document store?", "evidence": [], "must_include": []}
+{"id": "d44", "category": "unanswerable", "query": "What caused the outage in August 2025?", "evidence": [], "must_include": []}
+{"id": "d45", "category": "unanswerable", "query": "Can I pay with cryptocurrency?", "evidence": [], "must_include": []}
+{"id": "d46", "category": "unanswerable", "query": "What is the largest number of users in a workspace?", "evidence": [], "must_include": []}
+{"id": "d47", "category": "unanswerable", "query": "How long does it take to convert a PDF?", "evidence": [], "must_include": []}
+{"id": "d48", "category": "unanswerable", "query": "Does the Python client support asyncio?", "evidence": [], "must_include": []}
+{"id": "d49", "category": "unanswerable", "query": "What score did the last customer satisfaction survey get?", "evidence": [], "must_include": []}
+{"id": "d50", "category": "unanswerable", "query": "Which law governs the contract?", "evidence": [], "must_include": []}
+{"id": "d51", "category": "unanswerable", "query": "Is there an Android app for on-call engineers?", "evidence": [], "must_include": []}
+{"id": "d52", "category": "unanswerable", "query": "How many hours of training does a new admin need?", "evidence": [], "must_include": []}
+{"id": "d53", "category": "unanswerable", "query": "What is the size of the embedding model in megabytes?", "evidence": [], "must_include": []}
+{"id": "d54", "category": "unanswerable", "query": "Which bank handles refunds?", "evidence": [], "must_include": []}
+{"id": "d55", "category": "unanswerable", "query": "How tall is Mount Everest?", "evidence": [], "must_include": []}
+{"id": "d56", "category": "unanswerable", "query": "Translate good morning into French.", "evidence": [], "must_include": []}
+{"id": "d57", "category": "unanswerable", "query": "Who wrote War and Peace?", "evidence": [], "must_include": []}
+{"id": "d58", "category": "unanswerable", "query": "What is the weather in Tashkent tomorrow?", "evidence": [], "must_include": []}
+{"id": "d59", "category": "unanswerable", "query": "Give me three ideas for a birthday present.", "evidence": [], "must_include": []}
+{"id": "d60", "category": "unanswerable", "query": "What is seven times eight?", "evidence": [], "must_include": []}
