@@ -23,6 +23,12 @@ OUTDATED_RE = re.compile(
 FORMAT = 2
 
 
+def _is_outdated(content: str) -> bool:
+    """Whether the lines before the first section say so. Later ones are about something else."""
+    intro = re.split(r"^##", content, maxsplit=1, flags=re.MULTILINE)[0][:500]
+    return OUTDATED_RE.search(intro) is not None
+
+
 class IngestionPipeline:
     def __init__(self, store: DocumentStore, embedder: Embedder, settings: Settings) -> None:
         self.store = store
@@ -63,7 +69,7 @@ class IngestionPipeline:
             content_hash=content_hash,
             media_type=parsed["media_type"],
             metadata={
-                "outdated": OUTDATED_RE.search(parsed["content"]) is not None,
+                "outdated": _is_outdated(parsed["content"]),
                 **parsed["metadata"],
                 "embedded_by": embedded_by,
             },

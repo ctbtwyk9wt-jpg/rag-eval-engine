@@ -34,9 +34,11 @@ SERVICES = {
 }
 
 
-def whole(service: str, text: str) -> str:
+def whole(service: str, text: str, *, cut: bool = False) -> str:
     message = {"message": {"content": text}}
-    return json.dumps({"choices": [message]} if service == "openai" else message)
+    if service == "openai":
+        return json.dumps({"choices": [{**message, "finish_reason": "length" if cut else "stop"}]})
+    return json.dumps({**message, "done_reason": "length" if cut else "stop"})
 
 
 def streamed(service: str, text: str) -> str:
@@ -51,14 +53,15 @@ def streamed(service: str, text: str) -> str:
 def ask(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch):
     service = request.param
 
-    async def run(reply: str) -> tuple[str, str, dict]:
+    async def run(reply: str, *, cut: bool = False) -> tuple[str, str, dict]:
         """The answer whole, the answer streamed, and the last request."""
         sent: list[dict] = []
 
         def handler(call: httpx.Request) -> httpx.Response:
             sent.append(json.loads(call.content))
-            form = streamed if sent[-1]["stream"] else whole
-            return httpx.Response(200, text=form(service, reply))
+            if sent[-1]["stream"]:
+                return httpx.Response(200, text=streamed(service, reply))
+            return httpx.Response(200, text=whole(service, reply, cut=cut))
 
         client = partial(httpx.AsyncClient, transport=httpx.MockTransport(handler))
         monkeypatch.setattr(remote.httpx, "AsyncClient", client)
@@ -90,3 +93,9 @@ async def test_the_model_is_told_what_is_outdated_and_nothing_is_random(ask) -> 
     assert passages.count("OUTDATED") == 1
     assert "Keys · OUTDATED)\nKeys rotated yearly." in passages
     assert sent.get("temperature", sent.get("options", {}).get("temperature")) == 0
+
+
+async def test_a_model_that_goes_round_in_circles_is_stopped_and_not_trusted(ask) -> None:
+    answer, _, sent = await ask("Every 90 days and " * 50, cut=True)
+    assert sent.get("max_tokens", sent.get("options", {}).get("num_predict")) == remote.MAX_TOKENS
+    assert is_refusal(answer) and answer.count("90 days") == 1

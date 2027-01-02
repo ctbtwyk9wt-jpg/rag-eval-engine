@@ -13,7 +13,7 @@ from rag_eval_engine.settings import Settings
 # Chosen by evals/tune_refusal.py on the tuning questions. The scales differ: without a model,
 # confidence is word coverage; with one, it is the reader's logit. Hosted embedders are not
 # calibrated, so with them the extractive generator always answers.
-MIN_CONFIDENCE = {"hash": 0.63, "local": -0.58}
+MIN_CONFIDENCE = {"hash": 0.63, "local": 0.41}
 
 
 def build_generator(settings: Settings, reader: Reader | None) -> Generator:

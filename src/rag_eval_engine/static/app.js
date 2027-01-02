@@ -103,7 +103,7 @@ function renderChunks(chunks) {
     card.innerHTML = `
       <header>
         <strong>[${index + 1}] ${escapeHtml(chunk.title)}</strong>
-        <span class="muted">${escapeHtml(chunk.source)}</span>
+        <span class="muted">${escapeHtml(chunk.source)}${chunk.metadata?.outdated ? " · superseded" : ""}</span>
       </header>
       <p class="chunk-text collapsed">${escapeHtml(cleanChunkText(chunk.text))}</p>
       <button class="ghost expand" type="button">Expand chunk</button>
@@ -236,6 +236,8 @@ async function ask(stream) {
       } else if (event.event === "token") {
         answer += event.data.text;
         $("answerCard").innerHTML = `<p>${highlightCitations(answer)}</p>`;
+      } else if (event.event === "error") {
+        throw new Error(event.data.detail);
       } else if (event.event === "done") {
         donePayload = event.data;
       }

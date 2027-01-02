@@ -256,3 +256,8 @@ def split_question(question: str) -> list[str]:
         question if index and REFERS_BACK_RE.search(part) else part
         for index, part in enumerate(parts)
     ]
+
+
+def last_clause(question: str) -> str:
+    """The half that was asked last, without the half that only says what "it" is."""
+    return COMPOUND_RE.split(question)[-1]

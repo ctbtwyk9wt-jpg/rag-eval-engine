@@ -67,6 +67,13 @@ async def test_a_superseded_document_answers_for_the_past(engine: Engine, questi
     assert "10 days" in then.answer
 
 
+async def test_now_and_then_can_be_asked_together(engine: Engine) -> None:
+    both = await engine.query(
+        "How long is a visitor badge valid now, and how long was it under the 2019 rules?", k=5
+    )
+    assert "3 days" in both.answer and "10 days" in both.answer
+
+
 async def test_a_special_case_answers_only_when_it_is_named(engine: Engine) -> None:
     general = await engine.query("How long is a visitor badge valid?", k=5)
     assert "1 day " not in general.answer

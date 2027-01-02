@@ -16,6 +16,7 @@ from rag_eval_engine.retrieval.rrf import reciprocal_rank_fusion
 from rag_eval_engine.store.base import DocumentStore
 from rag_eval_engine.textutil import (
     fix_typos,
+    last_clause,
     question_terms,
     share,
     split_question,
@@ -169,6 +170,8 @@ def _applies(question: str, chunk: Chunk, current: set[str]) -> bool:
     """A document marked as superseded answers only questions about the past or about itself."""
     if not chunk.metadata.get("outdated"):
         return True
+    # "What is it now, and what was it before?": "now" is not about the second half.
+    question = last_clause(question)
     if PRESENT_RE.search(question):
         return False
     title = set(terms(str(chunk.metadata.get("title", ""))))

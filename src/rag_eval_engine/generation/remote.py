@@ -14,6 +14,8 @@ from rag_eval_engine.models import RetrievedChunk
 # The model says this instead of an answer, and the reader gets the closest passages. Asked to
 # apologise in a full sentence, small models put that sentence before right answers too.
 NO_ANSWER = "NO ANSWER"
+# Three sentences fit with room to spare. Without a limit a small model can repeat itself forever.
+MAX_TOKENS = 400
 # Settled on evals/dev_dataset.jsonl.
 SYSTEM_PROMPT = f"""Answer the question from the numbered passages of a knowledge base, \
 in one to three short sentences.
@@ -67,6 +69,9 @@ class ChatGenerator:
         """The text in a whole reply or in one piece of a stream."""
         raise NotImplementedError
 
+    def _was_cut(self, data: dict[str, Any]) -> bool:
+        raise NotImplementedError
+
     async def generate(self, query: str, chunks: list[RetrievedChunk]) -> str:
         if not chunks:
             return await self._fallback.generate(query, chunks)
@@ -74,8 +79,11 @@ class ChatGenerator:
         async with httpx.AsyncClient(timeout=self.timeout) as client:
             response = await client.post(self.url, headers=self.headers, json=payload)
             response.raise_for_status()
-        answer = self._text(response.json()).strip()
-        return self._unsure(query, chunks) if _declines(answer) else answer
+        data = response.json()
+        answer = self._text(data).strip()
+        # Three short sentences fit. An answer that did not is not what was asked for.
+        failed = _declines(answer) or self._was_cut(data)
+        return self._unsure(query, chunks) if failed else answer
 
     async def stream(self, query: str, chunks: list[RetrievedChunk]) -> AsyncIterator[str]:
         if not chunks:
@@ -129,7 +137,11 @@ class OpenAIGenerator(ChatGenerator):
         self.headers = {"Authorization": f"Bearer {api_key}"}
 
     def _payload(self, query: str, chunks: list[RetrievedChunk], *, stream: bool) -> dict[str, Any]:
-        return {**super()._payload(query, chunks, stream=stream), "temperature": 0}
+        payload = super()._payload(query, chunks, stream=stream)
+        return {**payload, "temperature": 0, "max_tokens": MAX_TOKENS}
+
+    def _was_cut(self, data: dict[str, Any]) -> bool:
+        return (data.get("choices") or [{}])[0].get("finish_reason") == "length"
 
     def _text(self, data: dict[str, Any]) -> str:
         choice = (data.get("choices") or [{}])[0]
@@ -145,10 +157,13 @@ class OllamaGenerator(ChatGenerator):
 
     def _payload(self, query: str, chunks: list[RetrievedChunk], *, stream: bool) -> dict[str, Any]:
         # By default Ollama picks words at random and silently drops a prompt's start if it is long.
-        options = {"temperature": 0, "num_ctx": 8192}
+        options = {"temperature": 0, "num_ctx": 8192, "num_predict": MAX_TOKENS}
         # Copying a fact needs no reasoning, and without this some models think for a minute first.
         payload = super()._payload(query, chunks, stream=stream)
         return {**payload, "think": False, "options": options}
+
+    def _was_cut(self, data: dict[str, Any]) -> bool:
+        return data.get("done_reason") == "length"
 
     def _text(self, data: dict[str, Any]) -> str:
         return (data.get("message") or {}).get("content") or ""
