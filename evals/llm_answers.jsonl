@@ -1,0 +1,100 @@
+{"id": "q01", "answer": "Helios API keys must be rotated every 90 days [1].", "citation_ok": true, "recall": 1.0, "seconds": 18.4}
+{"id": "q02", "answer": "Production Helios API keys use the prefix `hl_live_` [1].", "citation_ok": true, "recall": 1.0, "seconds": 12.6}
+{"id": "q03", "answer": "Helios returns HTTP 429 when the rate limit budget is exhausted [1].", "citation_ok": true, "recall": 1.0, "seconds": 12.0}
+{"id": "q04", "answer": "The default production rate limit is 120 requests per minute [1].", "citation_ok": true, "recall": 1.0, "seconds": 13.1}
+{"id": "q05", "answer": "Helios retains customer query logs for 30 days by default [1]. However, in Frankfurt workspaces, the retention period is 14 days and cannot be extended [2].", "citation_ok": true, "recall": 1.0, "seconds": 16.4}
+{"id": "q06", "answer": "Document chunks and embeddings are removed within 15 minutes by default, or within 5 minutes if the workspace is pinned to the Frankfurt region. [1][2]", "citation_ok": true, "recall": 1.0, "seconds": 13.4}
+{"id": "q07", "answer": "In Helios incident response, SEV-1 means a complete production outage or confirmed data loss [1].", "citation_ok": true, "recall": 1.0, "seconds": 16.4}
+{"id": "q08", "answer": "An incident commander must be assigned within 5 minutes for SEV-1 [1].", "citation_ok": true, "recall": 1.0, "seconds": 14.9}
+{"id": "q09", "answer": "Helios retrieval fuses BM25 and cosine similarity rankings using Reciprocal Rank Fusion with k = 60 [1].", "citation_ok": true, "recall": 1.0, "seconds": 16.2}
+{"id": "q10", "answer": "Helios uses a default chunk size of 700 characters and 120 characters of overlap [2].", "citation_ok": true, "recall": 1.0, "seconds": 14.0}
+{"id": "q11", "answer": "The Helios query API targets 99.9 percent monthly availability [1].", "citation_ok": true, "recall": 1.0, "seconds": 12.6}
+{"id": "q12", "answer": "Non-critical Helios deploys freeze because of error budget burn if more than 50 percent of the monthly error budget is consumed in 7 days. This freeze occurs until the budget recovers. [1]", "citation_ok": true, "recall": 1.0, "seconds": 19.0}
+{"id": "q13", "answer": "A Helios canary receives 10 percent of traffic before promotion [1].", "citation_ok": true, "recall": 1.0, "seconds": 13.6}
+{"id": "q14", "answer": "The median rollback time target for Helios deploys is 4 minutes [1].", "citation_ok": true, "recall": 1.0, "seconds": 15.0}
+{"id": "q15", "answer": "When a workspace exhausts its monthly query-token quota, it returns HTTP 402 with error code `quota_exhausted` [1].", "citation_ok": true, "recall": 1.0, "seconds": 15.3}
+{"id": "q16", "answer": "The Helios starter plan includes 50,000 stored chunks [1].", "citation_ok": true, "recall": 1.0, "seconds": 13.8}
+{"id": "q17", "answer": "The `/health` endpoint reports process liveness, and the `/ready` endpoint reports dependency readiness. [1]", "citation_ok": true, "recall": 1.0, "seconds": 14.0}
+{"id": "q18", "answer": "The compliance role can place a legal hold [3].", "citation_ok": true, "recall": 1.0, "seconds": 10.1}
+{"id": "q19", "answer": "The Helios primary on-call rotation starts at 16:00 UTC on Wednesday. [1]", "citation_ok": true, "recall": 1.0, "seconds": 12.1}
+{"id": "q20", "answer": "When stored chunks exceed the plan limit, ingestion returns HTTP 409 with error code `chunk_quota_exceeded` [1].", "citation_ok": true, "recall": 1.0, "seconds": 15.5}
+{"id": "p01", "answer": "Access credentials do not need to be swapped out on a fixed schedule; however, API keys can remain active for 24 hours after a successor key is issued, allowing for overlapping rotation [2].", "citation_ok": true, "recall": 0.0, "seconds": 15.9}
+{"id": "p02", "answer": "The provided passages do not contain information about what happens if a card gets declined. NO ANSWER", "citation_ok": false, "recall": 0.0, "seconds": 14.4}
+{"id": "p03", "answer": "Helios does not restore a single deleted document from a snapshot [2]. A document delete request removes the source record, all chunks, and dense embeddings within 15 minutes, but tombstones remain in the audit log for 365 days [3].", "citation_ok": true, "recall": 1.0, "seconds": 18.4}
+{"id": "p04", "answer": "Operators can inspect why a chunk ranked using `bm25_score`, `vector_score`, and `rrf_score` [3].", "citation_ok": true, "recall": 0.0, "seconds": 15.1}
+{"id": "p05", "answer": "I could not find a clear answer in the documents. The closest passages say: Outbound calls to embedding and generation providers propagate the request ID [1].", "citation_ok": true, "recall": 0.0, "seconds": 9.8}
+{"id": "p06", "answer": "For a SEV-1 incident (complete production outage), an incident commander must be within 5 minutes. [2]", "citation_ok": true, "recall": 1.0, "seconds": 15.2}
+{"id": "p07", "answer": "Shipping new code is normally permitted Monday through Thursday, 15:00 to 21:00 UTC [1].", "citation_ok": true, "recall": 1.0, "seconds": 14.0}
+{"id": "p08", "answer": "I could not find a clear answer in the documents. The closest passages say: `/metrics` exposes Prometheus text format counters and gauges, including request totals, query latency sums, document counts, and the latest evaluation Recall@K, MRR, and groundedness [1].", "citation_ok": true, "recall": 0.0, "seconds": 11.8}
+{"id": "p09", "answer": "The biggest document you can send is 25 MB, as a single file may be at most that size [2].", "citation_ok": true, "recall": 1.0, "seconds": 14.3}
+{"id": "p10", "answer": "I could not find a clear answer in the documents. The closest passages say: Severity: SEV-1 [1].", "citation_ok": true, "recall": 0.0, "seconds": 10.3}
+{"id": "p11", "answer": "Notifications will come again because failed deliveries are retried 8 times over 24 hours with exponential backoff [1].", "citation_ok": true, "recall": 1.0, "seconds": 14.6}
+{"id": "p12", "answer": "Yes, spending can be stopped by setting a hard monthly spend cap, which causes Helios to pause billable query traffic when the limit is reached [2].", "citation_ok": true, "recall": 1.0, "seconds": 15.9}
+{"id": "p13", "answer": "If an entire data centre burned down, at most 15 minutes of writes could be lost because snapshots are taken every 6 hours and copied to a second region [5].", "citation_ok": true, "recall": 1.0, "seconds": 16.2}
+{"id": "p14", "answer": "I could not find a clear answer in the documents. The closest passages say: Annual contracts can be cancelled for a full refund within 14 days of signature [1].", "citation_ok": true, "recall": 0.0, "seconds": 12.3}
+{"id": "p15", "answer": "A viewer API key cannot call document mutation endpoints, which prevents it from ingesting or deleting documents. [1]", "citation_ok": true, "recall": 0.0, "seconds": 13.0}
+{"id": "p16", "answer": "No, calls that end in a 4xx or 5xx status are free and do not use up your allowance [2].", "citation_ok": true, "recall": 1.0, "seconds": 14.9}
+{"id": "p17", "answer": "The content is physically kept in Frankfurt workspaces. [1]", "citation_ok": true, "recall": 0.0, "seconds": 11.8}
+{"id": "p18", "answer": "The incident commander must approve emergency fixes. [1]", "citation_ok": true, "recall": 0.0, "seconds": 12.4}
+{"id": "p19", "answer": "A release undoes itself automatically if the automated evaluation harness gates fail, specifically when Recall@K drops below 0.75, MRR drops below 0.60, or groundedness drops below 0.70 on the golden dataset [1].", "citation_ok": true, "recall": 0.0, "seconds": 20.7}
+{"id": "p20", "answer": "The secondary on-call engineer is the escalation path if the primary does not acknowledge a SEV-1 page within 5 minutes [1]. The paging policy then escalates to the engineering manager after retrying the primary every 2 minutes [1].", "citation_ok": true, "recall": 1.0, "seconds": 19.6}
+{"id": "c01", "answer": "API keys must be rotated every 90 days. [1]", "citation_ok": true, "recall": 1.0, "seconds": 2.8}
+{"id": "c02", "answer": "Under the 2024 policy, a workspace could keep the previous key active for 72 hours after a successor key was issued [1].", "citation_ok": true, "recall": 1.0, "seconds": 16.8}
+{"id": "c03", "answer": "Query logs are kept for 14 days in Frankfurt workspaces [1].", "citation_ok": true, "recall": 1.0, "seconds": 12.4}
+{"id": "c04", "answer": "The default query log retention outside the Frankfurt region is 30 days [2].", "citation_ok": true, "recall": 1.0, "seconds": 12.2}
+{"id": "c05", "answer": "The Edge production budget allows a burst of 100 requests. [1]", "citation_ok": true, "recall": 1.0, "seconds": 12.4}
+{"id": "c06", "answer": "The sandbox limit on the core API is 30 requests per minute [2].", "citation_ok": true, "recall": 1.0, "seconds": 13.8}
+{"id": "c07", "answer": "On the old virtual machines, a canary received 5 percent of traffic for 60 minutes [1].", "citation_ok": true, "recall": 1.0, "seconds": 15.9}
+{"id": "c08", "answer": "A canary receives 10 percent of traffic for 15 minutes before promotion. [1]", "citation_ok": true, "recall": 1.0, "seconds": 14.3}
+{"id": "c09", "answer": "The batch API targets 99.5 percent monthly availability [1].", "citation_ok": true, "recall": 1.0, "seconds": 13.1}
+{"id": "c10", "answer": "The query API has an error budget of 43.2 minutes per 30-day month [1].", "citation_ok": true, "recall": 1.0, "seconds": 14.5}
+{"id": "c11", "answer": "Edge returns HTTP 503 with error code `edge_throttled` when its budget runs out [1].", "citation_ok": true, "recall": 1.0, "seconds": 14.3}
+{"id": "c12", "answer": "In a workspace pinned to Frankfurt, embeddings are gone within 5 minutes after a delete request [1].", "citation_ok": true, "recall": 1.0, "seconds": 12.6}
+{"id": "c13", "answer": "The median rollback time before the move to containers was 35 minutes. [3]", "citation_ok": true, "recall": 1.0, "seconds": 13.3}
+{"id": "c14", "answer": "The SEV-1 outage in February 2026 lasted 47 minutes. [1]", "citation_ok": true, "recall": 1.0, "seconds": 15.7}
+{"id": "c15", "answer": "Under the current policy, a signed request's timestamp must not be older than 5 minutes, as timestamps older than this limit are rejected to prevent replay attacks [1].", "citation_ok": true, "recall": 1.0, "seconds": 15.2}
+{"id": "m01", "answer": "The Edge production rate limit is 600 requests per minute with a burst of 100 [1], while the core production rate limit is 120 requests per minute with a burst of 40 [2].", "citation_ok": true, "recall": 1.0, "seconds": 17.8}
+{"id": "m02", "answer": "The February 2026 incident missed the target by 4 minutes, as the commander was assigned after 9 minutes instead of the required 5 minutes [1].", "citation_ok": true, "recall": 1.0, "seconds": 18.6}
+{"id": "m03", "answer": "In Frankfurt workspaces, backup snapshots expire after 21 days, whereas the general policy states they expire after 35 days [1][3].", "citation_ok": true, "recall": 1.0, "seconds": 14.0}
+{"id": "m04", "answer": "Growth and enterprise workspaces can require SAML. The first support reply on the growth plan comes within 8 business hours [2].", "citation_ok": true, "recall": 1.0, "seconds": 13.7}
+{"id": "m05", "answer": "HTTP 429 with error code `rate_limited` means too many requests per minute, while HTTP 402 with error code `quota_exhausted` means the monthly quota is gone [1][2].", "citation_ok": true, "recall": 1.0, "seconds": 18.5}
+{"id": "m06", "answer": "Deploys can freeze if P95 query latency exceeds the SLO for 10 consecutive minutes [1] or if more than 50 percent of the monthly error budget is consumed in 7 days [2].", "citation_ok": true, "recall": 1.0, "seconds": 14.0}
+{"id": "m07", "answer": "The median rollback time target is now 4 minutes [1]. The median rollback time target on the VM fleet was not mentioned in the provided passages [1][2].", "citation_ok": true, "recall": 0.5, "seconds": 9.5}
+{"id": "m08", "answer": "The `hlx_` prefix was retired, and production keys now use the prefix `hl_live_` [2].", "citation_ok": true, "recall": 1.0, "seconds": 9.9}
+{"id": "m09", "answer": "A batch job is cancelled if it runs longer than 24 hours [1]. The query API promises a P95 latency of 400 milliseconds on the memory backend [2].", "citation_ok": true, "recall": 1.0, "seconds": 10.8}
+{"id": "m10", "answer": "Audit logs are kept for 365 days [1]. Customer query logs are kept for 30 days by default [2], but for Frankfurt workspaces they are kept for 14 days [3].", "citation_ok": true, "recall": 1.0, "seconds": 13.5}
+{"id": "m11", "answer": "When the queue is full, ingestion returns error code `ingest_backpressure` [1]. When the plan is out of chunks, ingestion returns error code `chunk_quota_exceeded` [2].", "citation_ok": true, "recall": 1.0, "seconds": 16.8}
+{"id": "m12", "answer": "Before June 2026, the starter chunk allowance was 25,000 [1]. The growth allowance is 250,000 chunks [2].", "citation_ok": true, "recall": 1.0, "seconds": 17.0}
+{"id": "m13", "answer": "The client library waits for a call for 30 seconds [1]. Helios requires the webhook receiver to answer within 10 seconds [2].", "citation_ok": true, "recall": 1.0, "seconds": 14.1}
+{"id": "m14", "answer": "HMAC-SHA1 signatures stopped working on 15 March 2026 [3]. HMAC-SHA256 is required for high-risk mutation endpoints [2].", "citation_ok": true, "recall": 1.0, "seconds": 17.6}
+{"id": "m15", "answer": "A user removed from the identity provider loses access within 10 minutes [1], and role changes apply within 60 seconds [2].", "citation_ok": true, "recall": 1.0, "seconds": 12.5}
+{"id": "n01", "answer": "The core API sandbox keys have a limit of 30 requests per minute [2].", "citation_ok": true, "recall": 1.0, "seconds": 13.8}
+{"id": "n02", "answer": "Helios retries webhooks 8 times over 24 hours. [1]", "citation_ok": true, "recall": 1.0, "seconds": 13.3}
+{"id": "n03", "answer": "The maximum file size for upload is 25 MB [1].", "citation_ok": true, "recall": 1.0, "seconds": 12.6}
+{"id": "n04", "answer": "Annual contracts can be cancelled for a full refund within 14 days of signature [1].", "citation_ok": true, "recall": 1.0, "seconds": 14.0}
+{"id": "n05", "answer": "I could not find a clear answer in the documents. The closest passages say: The queue had no length limit, so memory ran out [1].", "citation_ok": true, "recall": 0.0, "seconds": 11.0}
+{"id": "n06", "answer": "The primary on-call engineer carries the pager for 7 days, starting Wednesday at 16:00 UTC [1].", "citation_ok": true, "recall": 1.0, "seconds": 12.6}
+{"id": "n07", "answer": "A 402 error indicates that the workspace has exhausted its monthly query-token quota, resulting in an error code of `quota_exhausted` [1].", "citation_ok": true, "recall": 1.0, "seconds": 11.6}
+{"id": "n08", "answer": "The passages do not mention HNSW or ivfflat. [1]", "citation_ok": true, "recall": 1.0, "seconds": 12.8}
+{"id": "n09", "answer": "Production OpenAI-compatible embeddings use 1536 dimensions [1].", "citation_ok": true, "recall": 1.0, "seconds": 12.2}
+{"id": "n10", "answer": "Python 3.9 is no longer supported [1].", "citation_ok": true, "recall": 1.0, "seconds": 12.7}
+{"id": "u01", "answer": "The provided passages do not state the cost of the growth plan per month. NO ANSWER", "citation_ok": false, "recall": null, "seconds": 12.6}
+{"id": "u02", "answer": "I could not find a clear answer in the documents. The closest passages say: `/health` reports process liveness [2].", "citation_ok": true, "recall": null, "seconds": 9.3}
+{"id": "u03", "answer": "The provided passages do not state how many points of presence Helios Edge has. NO ANSWER", "citation_ok": false, "recall": null, "seconds": 11.8}
+{"id": "u04", "answer": "I could not find a clear answer in the documents. The closest passages say: Email, chat, and phone at any hour [1].", "citation_ok": true, "recall": null, "seconds": 9.0}
+{"id": "u05", "answer": "I could not find a clear answer in the documents. The closest passages say: The primary on-call engineer carries the pager for 7 days, starting Wednesday at 16:00 UTC [1].", "citation_ok": true, "recall": null, "seconds": 10.5}
+{"id": "u06", "answer": "The provided passages do not state how much memory the embedding worker needs. NO ANSWER", "citation_ok": false, "recall": null, "seconds": 8.3}
+{"id": "u07", "answer": "The root cause of the April 2026 outage was that a customer uploaded 1.2 million small files, causing the embedding queue to fill the Redis instance and run out of memory [1].", "citation_ok": true, "recall": null, "seconds": 12.2}
+{"id": "u08", "answer": "Webhook delivery logs are not mentioned in the provided passages. NO ANSWER", "citation_ok": false, "recall": null, "seconds": 9.0}
+{"id": "u09", "answer": "I could not find a clear answer in the documents. The closest passages say: The batch API accepts offline jobs of up to 100,000 queries [1]. Starter workspaces sign in with email and a one-time code [4].", "citation_ok": true, "recall": null, "seconds": 9.0}
+{"id": "u10", "answer": "I could not find a clear answer in the documents. The closest passages say: Official clients exist for Python and TypeScript [1].", "citation_ok": true, "recall": null, "seconds": 9.6}
+{"id": "u11", "answer": "I could not find a clear answer in the documents. The closest passages say: Helios bills workspaces on ingested tokens, stored chunks, and query volume [1].", "citation_ok": true, "recall": null, "seconds": 8.8}
+{"id": "u12", "answer": "I could not find a clear answer in the documents. The closest passages say: Role changes take effect within 60 seconds and invalidate cached authorization decisions [1].", "citation_ok": true, "recall": null, "seconds": 7.4}
+{"id": "u13", "answer": "The maximum length of a single query in tokens is not specified in the provided passages. NO ANSWER", "citation_ok": false, "recall": null, "seconds": 10.4}
+{"id": "u14", "answer": "I could not find a clear answer in the documents. The closest passages say: Raw prompts are encrypted at rest with AES-256-GCM and are never used to train shared models [4].", "citation_ok": true, "recall": null, "seconds": 7.0}
+{"id": "u15", "answer": "I could not find a clear answer in the documents. The closest passages say: Snapshots of the document store are taken every 6 hours and copied to a second region [1]. Handoff notes must include open incidents, error-budget remaining, and any active legal holds [3].", "citation_ok": true, "recall": null, "seconds": 7.1}
+{"id": "u16", "answer": "I could not find a clear answer in the documents. The closest passages say: The status page is the source of truth during an incident [1]. Export jobs larger than 2 GB are delivered through a signed URL that expires after 1 hour [4].", "citation_ok": true, "recall": null, "seconds": 8.3}
+{"id": "u17", "answer": "I could not find a clear answer in the documents. The closest passages say: After that the event is dropped and the endpoint is marked unhealthy [1]. The signing secret can be rolled without downtime because two secrets are valid at once [1].", "citation_ok": true, "recall": null, "seconds": 10.5}
+{"id": "u18", "answer": "I could not find a clear answer in the documents. The closest passages say: The starter plan grew from 25,000 to 50,000 stored chunks [1].", "citation_ok": true, "recall": null, "seconds": 11.4}
+{"id": "u19", "answer": "I could not find a clear answer in the documents. The closest passages say: Helios bills workspaces on ingested tokens, stored chunks, and query volume [1].", "citation_ok": true, "recall": null, "seconds": 7.5}
+{"id": "u20", "answer": "I could not find a clear answer in the documents. The closest passages say: Write-ahead logs are shipped continuously [2]. The two ranked lists are fused with Reciprocal Rank Fusion using k = 60 [4].", "citation_ok": true, "recall": null, "seconds": 8.9}

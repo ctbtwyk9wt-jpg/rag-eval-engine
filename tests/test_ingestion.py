@@ -32,3 +32,24 @@ async def test_content_hash_idempotent_upsert(settings: Settings) -> None:
         assert "Updated payload" in document.content
     finally:
         await engine.stop()
+
+
+@pytest.mark.parametrize(
+    ("content", "metadata", "outdated"),
+    [
+        ("# Rules\n\nStatus: superseded by the 2026 rules.\n\nKeys last a year.", {}, True),
+        ("# Rules\n\n**Status:** Deprecated\n\nKeys last a year.", {}, True),
+        ("# Rules\n\nStatus: active\n\nKeys last a year.", {}, False),
+        ("# Fleet\n\nTwo servers.\n\n## Server A\n\nStatus: retired in May.", {}, False),
+        ("# Rules\n\nKeys last a year.", {"outdated": True}, True),
+    ],
+)
+async def test_superseded_documents_are_marked(
+    settings: Settings, content: str, metadata: dict, outdated: bool
+) -> None:
+    engine = Engine(settings)
+    result = await engine.ingestion.ingest_payload(
+        source="rules.md", content=content, media_type="text/markdown", metadata=metadata
+    )
+    chunks = await engine.store.list_chunks(result.document.id)
+    assert {chunk.metadata["outdated"] for chunk in chunks} == {outdated}

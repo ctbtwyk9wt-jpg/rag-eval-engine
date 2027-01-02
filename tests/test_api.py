@@ -1,4 +1,8 @@
+import pytest
 from fastapi.testclient import TestClient
+
+from rag_eval_engine.api.app import create_app
+from rag_eval_engine.settings import Settings
 
 
 def test_health_ready_and_metrics(client: TestClient) -> None:
@@ -101,3 +105,14 @@ def test_index_serves_dashboard(client: TestClient) -> None:
     assert response.status_code == 200
     assert "RAG Eval Engine" in response.text
     assert "Eval harness" in response.text
+
+
+def test_a_missing_model_service_is_named(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("LLM_PROVIDER", "ollama")
+    monkeypatch.setenv("OLLAMA_BASE_URL", "http://127.0.0.1:9")
+    with TestClient(create_app(Settings())) as client:
+        whole = client.post("/api/query", json={"query": "How often are keys rotated?"})
+        streamed = client.post("/api/query/stream", json={"query": "How often are keys rotated?"})
+    assert whole.status_code == 503
+    assert "127.0.0.1:9" in whole.json()["detail"]
+    assert "event: error" in streamed.text and "127.0.0.1:9" in streamed.text

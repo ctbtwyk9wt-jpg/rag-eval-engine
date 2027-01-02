@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 from collections import Counter
 
-from rag_eval_engine.textutil import content_tokens, expand_terms, matched_terms, tokenize
+from rag_eval_engine.textutil import question_terms, terms
 
 
 class BM25Okapi:
@@ -18,7 +18,7 @@ class BM25Okapi:
     ) -> None:
         self.k1 = k1
         self.b = b
-        self.corpus_tokens = [tokenize(document) for document in corpus]
+        self.corpus_tokens = [terms(document) for document in corpus]
         self.corpus_size = len(self.corpus_tokens)
         self.doc_len = [len(tokens) for tokens in self.corpus_tokens]
         self.avgdl = (sum(self.doc_len) / self.corpus_size) if self.corpus_size else 0.0
@@ -33,7 +33,7 @@ class BM25Okapi:
             self.idf[term] = math.log(1.0 + (self.corpus_size - freq + 0.5) / (freq + 0.5))
 
     def scores(self, query: str) -> list[float]:
-        query_tokens = tokenize(query)
+        query_tokens = question_terms(query)
         scores = [0.0] * self.corpus_size
         if not query_tokens or self.corpus_size == 0 or self.avgdl == 0:
             return scores
@@ -50,19 +50,10 @@ class BM25Okapi:
             scores[index] = score
         return scores
 
-    def coverage(self, query: str, index: int) -> float:
-        """Share of the question's words found in one document, each weighted by its rarity.
-
-        A word that no document contains is the rarest of all, so "Mount Everest" scores near zero.
-        """
-        terms = set(content_tokens(query))
+    def rarity(self, query: str) -> dict[str, float]:
+        """The weight of each word of the question. One that no document has is the rarest."""
         unseen = math.log(1.0 + (self.corpus_size + 0.5) / 0.5)
-        weight = {term: self.idf.get(term, unseen) for term in terms}
-        total = sum(weight.values())
-        if total == 0:
-            return 0.0
-        present = expand_terms(set(self.doc_freqs[index]))
-        return sum(weight[term] for term in sorted(matched_terms(terms, present))) / total
+        return {term: self.idf.get(term, unseen) for term in question_terms(query)}
 
     def ranked_indices(self, query: str) -> list[int]:
         scored = list(enumerate(self.scores(query)))

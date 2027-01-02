@@ -3,31 +3,31 @@
   "documents": 5183,
   "published_bm25_ndcg_at_10": 0.665,
   "bm25": {
-    "ndcg_at_10": 0.6644,
+    "ndcg_at_10": 0.692,
     "ndcg_ci95": [
-      0.6173,
-      0.7097
+      0.6488,
+      0.7345
     ],
-    "recall_at_10": 0.7816,
-    "recall_at_100": 0.8859
+    "recall_at_10": 0.8252,
+    "recall_at_100": 0.9182
   },
   "vector_hash": {
-    "ndcg_at_10": 0.3423,
+    "ndcg_at_10": 0.3418,
     "ndcg_ci95": [
-      0.2964,
-      0.3908
+      0.2958,
+      0.3897
     ],
     "recall_at_10": 0.4543,
     "recall_at_100": 0.6627
   },
   "hybrid_hash": {
-    "ndcg_at_10": 0.6416,
+    "ndcg_at_10": 0.6779,
     "ndcg_ci95": [
-      0.596,
-      0.6861
+      0.6356,
+      0.7208
     ],
-    "recall_at_10": 0.7916,
-    "recall_at_100": 0.8859
+    "recall_at_10": 0.8271,
+    "recall_at_100": 0.916
   },
   "vector_local": {
     "ndcg_at_10": 0.6451,
@@ -39,21 +39,21 @@
     "recall_at_100": 0.925
   },
   "hybrid_local": {
-    "ndcg_at_10": 0.6891,
+    "ndcg_at_10": 0.7164,
     "ndcg_ci95": [
-      0.6436,
-      0.7312
+      0.6724,
+      0.7587
     ],
-    "recall_at_10": 0.8312,
-    "recall_at_100": 0.9583
+    "recall_at_10": 0.8481,
+    "recall_at_100": 0.955
   },
   "hybrid_local_reader": {
-    "ndcg_at_10": 0.691,
+    "ndcg_at_10": 0.7004,
     "ndcg_ci95": [
-      0.6464,
-      0.7344
+      0.6553,
+      0.7425
     ],
-    "recall_at_10": 0.8244,
-    "recall_at_100": 0.9583
+    "recall_at_10": 0.8411,
+    "recall_at_100": 0.955
   }
 }

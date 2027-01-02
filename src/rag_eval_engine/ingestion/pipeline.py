@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import re
 from pathlib import Path
 from typing import Any
 
@@ -13,6 +14,19 @@ from rag_eval_engine.models import Document, IngestResult, utcnow
 from rag_eval_engine.settings import Settings
 from rag_eval_engine.store.base import DocumentStore
 from rag_eval_engine.textutil import sha256_text, stable_id
+
+OUTDATED_RE = re.compile(
+    r"^\W*status\W+(?:archived|deprecated|obsolete|replaced|retired|superseded|withdrawn)\b",
+    re.IGNORECASE | re.MULTILINE,
+)
+# Part of the stored version: documents are ingested again when what we store about them changes.
+FORMAT = 2
+
+
+def _is_outdated(content: str) -> bool:
+    """Whether the lines before the first section say so. Later ones are about something else."""
+    intro = re.split(r"^##", content, maxsplit=1, flags=re.MULTILINE)[0][:500]
+    return OUTDATED_RE.search(intro) is not None
 
 
 class IngestionPipeline:
@@ -40,7 +54,8 @@ class IngestionPipeline:
         content_hash = sha256_text(parsed["content"])
         existing = await self.store.get_by_source(parsed["source"])
         # Vectors from two models cannot be compared, so a changed model means embedding again.
-        same_model = existing and existing.metadata.get("embedded_by") == self.embedder.name
+        embedded_by = f"{self.embedder.name}/{FORMAT}"
+        same_model = existing and existing.metadata.get("embedded_by") == embedded_by
         if existing and same_model and existing.content_hash == content_hash:
             return IngestResult(document=existing, created=False, replaced=False, skipped=True)
 
@@ -53,7 +68,11 @@ class IngestionPipeline:
             content=parsed["content"],
             content_hash=content_hash,
             media_type=parsed["media_type"],
-            metadata={**parsed["metadata"], "embedded_by": self.embedder.name},
+            metadata={
+                "outdated": _is_outdated(parsed["content"]),
+                **parsed["metadata"],
+                "embedded_by": embedded_by,
+            },
             created_at=existing.created_at if existing else now,
             updated_at=now,
         )
@@ -67,7 +86,7 @@ class IngestionPipeline:
             chunk_size=self.settings.chunk_size,
             chunk_overlap=self.settings.chunk_overlap,
         )
-        embeddings = self.embedder.embed_many([chunk.text for chunk in chunks])
+        embeddings = self.embedder.embed_many([chunk.passage for chunk in chunks])
         for chunk, embedding in zip(chunks, embeddings, strict=True):
             chunk.embedding = embedding
         document.chunk_count = len(chunks)

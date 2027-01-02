@@ -30,6 +30,7 @@ dependencies = [
   "psycopg[binary]>=3.2",
   "psycopg-pool>=3.2",
   "pgvector>=0.3.6",
+  "snowballstemmer>=2.2",
 ]
 
 [project.optional-dependencies]

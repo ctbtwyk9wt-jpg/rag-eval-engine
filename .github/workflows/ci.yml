@@ -7,6 +7,17 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
+    services:
+      db:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: rag
+          POSTGRES_PASSWORD: rag
+          POSTGRES_DB: rag
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U rag -d rag" --health-interval 2s --health-retries 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -22,6 +33,8 @@ jobs:
         run: ruff format --check .
       - name: Pytest
         run: pytest -q
+        env:
+          TEST_DATABASE_URL: postgresql://rag:rag@localhost:5432/rag
       - name: Evaluation regression gate
         run: python -m rag_eval_engine.eval --fail-under --quiet
 

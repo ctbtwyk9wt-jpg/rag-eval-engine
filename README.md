@@ -8,14 +8,15 @@
 
 Production-style retrieval-augmented generation service with hybrid search, grounded citations, and an automated evaluation harness that fails CI when quality regresses.
 
-The default path needs no API keys: an in-memory store, a deterministic hashing embedder, and an extractive generator make local demo, tests, and the eval gate fully reproducible. Swap in PostgreSQL + `pgvector`, OpenAI-compatible APIs, or Ollama when you want the production backends.
+The default path needs no API keys and no downloads: an in-memory store, a deterministic hashing embedder, and an extractive generator make local demo, tests, and the eval gate fully reproducible. It matches words, not meaning. **For answers you can rely on, run it [with a small open LLM](#best-answers-a-local-llm)**, which also needs no API key. PostgreSQL + `pgvector` and OpenAI-compatible APIs are supported too.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
     ingest[Ingestion and chunking] --> store[(Memory or PostgreSQL + pgvector)]
-    query[Query] --> hybrid[Hybrid retrieval]
+    query[Query] --> split[Fix typos, split double questions]
+    split --> hybrid[Hybrid retrieval]
     store --> hybrid
     hybrid --> bm25[BM25 lexical]
     hybrid --> dense[Dense cosine]
@@ -31,39 +32,40 @@ flowchart LR
 
 Request flow:
 
-1. Documents are parsed from Markdown, plain text, or JSON, chunked with overlap, and upserted by content hash.
-2. Retrieval scores every candidate with Okapi BM25 and cosine similarity, then fuses the ranked lists with weighted RRF (`k = 60`). With local models, a cross-encoder reorders the best 20.
-3. Generation emits inline citations (`[1]`, `[2]`) and a post-check flags hallucinated citation indices. When confidence is low, the reply says so.
+1. Documents are parsed from Markdown, plain text, or JSON, chunked with overlap, and upserted by content hash. A line such as `Status: superseded` near the top, or `"outdated": true` in the metadata, marks a document as no longer in force.
+2. A double question is split, and each half is searched for on its own. Retrieval scores every candidate, title included, with Okapi BM25 over word stems and with cosine similarity, then fuses the ranked lists with weighted RRF (`k = 60`). With local models, a cross-encoder reorders the best 20. Superseded documents take part only in questions about the past.
+3. Generation emits inline citations (`[1]`, `[2]`) and a post-check flags hallucinated citation indices. When the passages hold no answer, the reply says so and quotes the closest ones.
 4. The eval harness scores retrieval against quoted evidence, correct answers, refusals, groundedness, and latency.
 
 ## Evaluation
 
 100 questions over 28 documents of a made-up company, `K = 5` of 38 chunks. A passage counts only if it contains the quote that answers the question. An answer counts only if it states the right value and not a competing one. 20 of the questions have no answer in the documents, and the right reply is to say so.
 
-| | First version | Default, no downloads | With local models |
-| --- | ---: | ---: | ---: |
-| Needed passage found | 75% | 78% | **84%** |
-| Correct answers | 49% | 48% | **51%** |
-| Says so when there is no answer | 0 of 20 | 10 of 20 | **16 of 20** |
-| Wrong or made-up replies | 61% | 22% | **15%** |
+| | First version | Default, no downloads | With local models | With local models and an LLM |
+| --- | ---: | ---: | ---: | ---: |
+| Needed passage found | 75% | 78% | 85% | **84%** |
+| Correct answers | 49% | 41% | 55% | **79%** |
+| Says so when there is no answer | 0 of 20 | 18 of 20 | 15 of 20 | **19 of 20** |
+| Wrong or made-up replies | 61% | 9% | 11% | **11%** |
 
-The gain is in trust, not in the number of correct answers: with 80 answerable questions, 48%, 49%, and 51% are the same result (the 95% interval of the last one is 40–62%).
+- **Default** matches words and copies sentences. It is instant, and it is what CI runs.
+- **Local models** (`EMBEDDING_PROVIDER=local`) are two small open models on the CPU, 175 MB in total: [all-MiniLM-L6-v2](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2) finds passages by meaning, and [ms-marco-MiniLM-L6-v2](https://huggingface.co/cross-encoder/ms-marco-MiniLM-L6-v2) reads the question together with each candidate. A reply takes about half a second on 4 cores.
+- **The LLM** is [Qwen3.5-4B](https://huggingface.co/ggml-org/Qwen3.5-4B-GGUF) (Apache 2.0, a 3 GB download) in Ollama. On 4 CPU cores without a GPU a reply takes about 13 seconds. Its answers are saved in `evals/llm_answers.jsonl`, and a test scores them again.
 
-`EMBEDDING_PROVIDER=local` runs two small open models on the CPU, 175 MB in total: [all-MiniLM-L6-v2](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2) finds passages by meaning, and [ms-marco-MiniLM-L6-v2](https://huggingface.co/cross-encoder/ms-marco-MiniLM-L6-v2) reads the question together with each candidate. A reply takes about 0.5 s on 4 cores instead of 10 ms.
-
-| Question type | Questions | Default: found | Default: correct | Local: found | Local: correct |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| Lookup: uses the words of the document | 20 | 100% | 95% | 100% | 95% |
-| Noisy: typos and chat shorthand | 10 | 80% | 50% | 90% | 70% |
-| Multi: needs two passages | 15 | 97% | 47% | 100% | 53% |
-| Conflict: an old policy or a sister product says otherwise | 15 | 100% | 47% | 100% | 47% |
-| Paraphrase: same meaning, other words | 20 | 25% | 0% | 40% | 0% |
+| Question type | Questions | Default: found | Default: correct | Local: found | Local: correct | LLM: correct |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Lookup: uses the words of the document | 20 | 100% | 95% | 100% | 95% | 100% |
+| Noisy: typos and chat shorthand | 10 | 80% | 30% | 90% | 60% | 80% |
+| Multi: needs two passages | 15 | 100% | 40% | 100% | 60% | 87% |
+| Conflict: an old policy or a sister product says otherwise | 15 | 100% | 33% | 100% | 67% | 100% |
+| Paraphrase: same meaning, other words | 20 | 20% | 0% | 45% | 0% | 35% |
 
 ### What still fails
 
-- **Paraphrases.** "How frequently do we have to swap out our access credentials?" still gets no confident answer. To models this small, such a question looks the same as one the documents cannot answer, so the system refuses both. It used to answer with something unrelated.
-- **Old against new.** Asked how often keys are rotated today, it quotes the current 90 days and the superseded 180 days side by side. That counts as wrong. Nothing in the pipeline knows that a document has been replaced.
-- **Groundedness is 1.00 in every configuration** and proves nothing here: the generator copies sentences, so even a wrong answer is grounded.
+- **Paraphrases that share no word with the document.** "Is my text used to teach your AI?" finds nothing, because the document says "never used to train shared models". In 12 of the LLM's 17 misses the needed passage was not among the five it was given. The LLM cannot answer from what it does not see: in six of them it declined, and in six it answered from the wrong passage. Without the LLM no paraphrase gets a confident answer.
+- **Default mode is careful rather than clever.** It gives fewer confident right answers than it did before the last change, 41% instead of 48%, and far fewer wrong ones, 9% instead of 22%. The right sentence is shown, sure or not, for 56% of the questions. `ANSWER_MIN_CONFIDENCE=0.5` makes it bolder.
+- **Two of the LLM's answers count as wrong but are right in other words**, such as "250,000 chunks" where the document says 250000. The scoring is left strict.
+- **Questions must be in the language of the documents.** Russian questions find Russian documents, and English ones English, but not each other.
 
 An unsure reply starts with "I could not find a clear answer in the documents" and quotes the closest passages, so the reader can judge.
 
@@ -73,20 +75,24 @@ An unsure reply starts with "I could not find a clear answer in the documents" a
 
 | Retriever | nDCG@10 | 95% CI | Recall@100 |
 | --- | ---: | --- | ---: |
-| BM25 | 0.664 | 0.617–0.710 | 0.886 |
-| Hashing vectors | 0.342 | 0.296–0.391 | 0.663 |
-| Hybrid, default | 0.642 | 0.596–0.686 | 0.886 |
+| BM25 | 0.692 | 0.649–0.735 | 0.918 |
+| Hashing vectors | 0.342 | 0.296–0.390 | 0.663 |
+| Hybrid, default | 0.678 | 0.636–0.721 | 0.916 |
 | Local vectors | 0.645 | 0.598–0.691 | 0.925 |
-| Hybrid, local | 0.689 | 0.644–0.731 | 0.958 |
-| Hybrid, local, with the reader | 0.691 | 0.646–0.734 | 0.958 |
+| Hybrid, local | 0.716 | 0.672–0.759 | 0.955 |
+| Hybrid, local, with the reader | 0.700 | 0.655–0.743 | 0.955 |
 
-[BEIR](https://arxiv.org/abs/2104.08663) reports 0.665 for BM25, so the lexical half works as it should. The hashing embedder sees spelling, not meaning. At equal weight it pulled the hybrid down to 0.523; it now gets a tenth of the say. With real vectors the hybrid moves ahead of BM25, though the intervals overlap. The reader, trained on web searches, adds nothing on scientific claims.
+[BEIR](https://arxiv.org/abs/2104.08663) reports 0.665 for BM25. Ours scored 0.664 until it began to treat the forms of a word as one word. The hashing embedder sees spelling, not meaning. At equal weight it pulled the hybrid down to 0.523; it now gets a tenth of the say. With real vectors the hybrid moves ahead of BM25, though the intervals overlap. The reader, trained on web searches, does not help on scientific claims.
 
 ### How the settings were chosen
 
-Fusion weights come from SciFact's training claims. The refusal bars and the rules for picking sentences come from 92 separate questions in `evals/dev_dataset.jsonl`, which share no facts with the test. `python evals/tune_refusal.py` prints the trade-off.
+Fusion weights come from SciFact's training claims. The refusal bars, the rules for picking sentences, and the LLM's prompt come from 120 separate questions in `evals/dev_dataset.jsonl`, which share no facts with the test. `python evals/tune_refusal.py` prints the trade-off.
 
-The test was run twice with the local models. The first run gave 82% found, 43% correct, 13 of 20 refusals, and 27% wrong replies, and it exposed a gap: the tuning set had only 2 questions that need two passages. After adding more and the reader model, the second run gave the numbers above. On the tuning questions the result was better, 59% correct and 88% refused, which is why they are not the headline.
+How often the test was used, since every look at it makes its numbers a little less honest:
+
+- **The LLM answered the test once.** On 60 tuning questions it had 53 right replies. Afterwards one bug that the test exposed was fixed: in "what is it now, and what was it before?" the word "now" hid the old document from the second half. The saved answers are from before that fix.
+- **The default mode was run several times.** An early run, tuned on 92 questions, scored 42% there against 54% on the tuning questions. It had learned the tuning questions by heart. 28 fresh tuning questions then showed why it was too sure of itself: it joined halves of answers from unrelated documents.
+- **The local models were run once** after the same changes, and twice for an earlier version.
 
 ### Why an earlier version reported 1.0000 everywhere
 
@@ -104,7 +110,7 @@ The new gate missed the second one at first. The default configuration is determ
 
 ### Limits
 
-The questions and documents were committed before the first run, and none was changed after it. Still, both come from the same author, in English, about one fictional company. Refusals are recognised by wording, which will need checking against a real LLM. Hosted embedders and LLMs have not been scored.
+The questions and documents were committed before the first run, and none was changed after it. Still, both come from the same author, in English, about one fictional company. Refusals are recognised by wording, which has been checked against one real LLM only. Hosted embedders and LLMs have not been scored.
 
 ## Quickstart
 
@@ -120,14 +126,19 @@ uvicorn rag_eval_engine.api.app:app --reload --port 8000
 
 Open [http://localhost:8000](http://localhost:8000). The sample Helios knowledge base is ingested on startup.
 
-### Local models
+### Best answers: a local LLM
+
+Install [Ollama](https://ollama.com/download), then:
 
 ```bash
+ollama pull huggingface.co/ggml-org/Qwen3.5-4B-GGUF:Q4_K_M
 pip install -e ".[dev,local]"
-EMBEDDING_PROVIDER=local uvicorn rag_eval_engine.api.app:app --port 8000
+EMBEDDING_PROVIDER=local LLM_PROVIDER=ollama uvicorn rag_eval_engine.api.app:app --port 8000
 ```
 
-The first start downloads both models to `~/.cache/rag-eval-engine` and checks their SHA-256. After changing the provider, stored documents are embedded again on the next ingest.
+The first start also downloads the two retrieval models to `~/.cache/rag-eval-engine` and checks their SHA-256. Another model from Ollama can be set with `OLLAMA_CHAT_MODEL`; the numbers above hold only for this one. Without `LLM_PROVIDER` the same command runs the "With local models" column.
+
+After changing the embedding provider, stored documents are embedded again on the next ingest.
 
 ### Docker Compose (FastAPI + pgvector)
 
@@ -199,7 +210,7 @@ pytest
 python -m rag_eval_engine.eval --fail-under
 ```
 
-The suite covers chunking, BM25, RRF, hybrid ranking, citation verification, API routes, SSE streaming, metric math, the evidence behind every golden question, the eval regression gate, and the numbers in this README. Tests are deterministic and do not call external model APIs.
+The suite covers chunking, word forms and typos, superseded documents, double questions, BM25, RRF, hybrid ranking, citation verification, API routes, SSE streaming, metric math, the evidence behind every golden question, the eval regression gate, and the numbers in this README. Tests are deterministic and do not call external model APIs. Set `TEST_DATABASE_URL` to also test against a PostgreSQL with pgvector; CI does.
 
 ## Project layout
 
@@ -209,6 +220,8 @@ data/sample_docs/      Curated Helios knowledge base
 evals/golden_dataset.jsonl
 evals/dev_dataset.jsonl    Questions for tuning, never for reporting
 evals/tune_refusal.py  Chooses when to refuse
+evals/llm.py           Answers the test questions with a real LLM
+evals/llm_answers.jsonl    What it answered
 evals/scifact.py       Public benchmark, downloaded on first run
 migrations/001_init.sql
 docker-compose.yml

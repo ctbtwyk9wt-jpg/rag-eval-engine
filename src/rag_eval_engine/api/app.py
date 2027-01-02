@@ -8,8 +8,9 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
 
+import httpx
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, PlainTextResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
 from rag_eval_engine.api.middleware import RequestContextMiddleware
@@ -21,6 +22,16 @@ from rag_eval_engine.settings import Settings, get_settings
 
 logger = logging.getLogger("rag_eval_engine.api")
 STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
+
+
+def _model_failure(exc: httpx.HTTPError) -> str:
+    """Without this, a model service that is not running looks like a bug in this one."""
+    logger.warning("model service failed", exc_info=exc)
+    reason = str(exc) or type(exc).__name__
+    try:
+        return f"The model service at {exc.request.url} failed: {reason}"
+    except RuntimeError:
+        return f"The model service failed: {reason}"
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -50,6 +61,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         lifespan=lifespan,
     )
     app.add_middleware(RequestContextMiddleware)
+
+    @app.exception_handler(httpx.HTTPError)
+    async def model_service_failed(request: Request, exc: httpx.HTTPError) -> JSONResponse:
+        return JSONResponse({"detail": _model_failure(exc)}, status_code=503)
 
     def engine_of(request: Request) -> Engine:
         return request.app.state.engine
@@ -166,10 +181,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         request_id = getattr(request.state, "request_id", None)
 
         async def events() -> AsyncIterator[str]:
-            async for item in engine.stream_query(
-                payload.query, k=payload.k, request_id=request_id
-            ):
-                yield f"event: {item['event']}\ndata: {json.dumps(item['data'], default=str)}\n\n"
+            try:
+                async for item in engine.stream_query(
+                    payload.query, k=payload.k, request_id=request_id
+                ):
+                    data = json.dumps(item["data"], default=str)
+                    yield f"event: {item['event']}\ndata: {data}\n\n"
+            except httpx.HTTPError as exc:
+                yield f"event: error\ndata: {json.dumps({'detail': _model_failure(exc)})}\n\n"
 
         return StreamingResponse(events(), media_type="text/event-stream")
 

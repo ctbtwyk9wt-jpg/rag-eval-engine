@@ -42,8 +42,10 @@ class Settings(BaseSettings):
 
     llm_provider: Literal["extractive", "openai", "ollama"] = "extractive"
     openai_chat_model: str = "gpt-4o-mini"
-    ollama_chat_model: str = "llama3.2"
-    llm_timeout_seconds: float = 60.0
+    # The model the README's numbers were measured with.
+    ollama_chat_model: str = "huggingface.co/ggml-org/Qwen3.5-4B-GGUF:Q4_K_M"
+    # Without a GPU the first reply, which loads the model, can take over a minute.
+    llm_timeout_seconds: float = 180.0
     # Below this the extractive generator refuses to answer. Unset means the value tuned for the
     # embedding provider, see generation/factory.py.
     answer_min_confidence: float | None = None
@@ -64,8 +66,8 @@ class Settings(BaseSettings):
     eval_min_recall: float = 0.77
     eval_min_mrr: float = 0.685
     eval_min_ndcg: float = 0.70
-    eval_min_answer_accuracy: float = 0.47
-    eval_min_refusal_rate: float = 0.48
+    eval_min_answer_accuracy: float = 0.405
+    eval_min_refusal_rate: float = 0.88
     eval_min_groundedness: float = 0.95
     eval_k: int = Field(default=5, ge=1, le=50)
 

@@ -68,6 +68,11 @@ class Engine:
     async def ready(self) -> bool:
         return self._started and await self.store.ready()
 
+    async def retrieve(self, query: str, *, k: int) -> tuple[str, list[RetrievedChunk]]:
+        """The question as understood, with typos fixed, and the passages for it."""
+        question = await self.retriever.correct(query)
+        return question, await self.retriever.retrieve(question, k=k)
+
     async def query(
         self,
         query: str,
@@ -78,8 +83,8 @@ class Engine:
         started = time.perf_counter()
         request_id = request_id or uuid.uuid4().hex
         top_k = k or self.settings.retrieval_k
-        retrieved = await self.retriever.retrieve(query, k=top_k)
-        answer = await self.generator.generate(query, retrieved)
+        question, retrieved = await self.retrieve(query, k=top_k)
+        answer = await self.generator.generate(question, retrieved)
         verification = verify_citations(answer, retrieved)
         refused = is_refusal(answer)
         latency_ms = (time.perf_counter() - started) * 1000
@@ -110,7 +115,7 @@ class Engine:
         started = time.perf_counter()
         request_id = request_id or uuid.uuid4().hex
         top_k = k or self.settings.retrieval_k
-        retrieved = await self.retriever.retrieve(query, k=top_k)
+        question, retrieved = await self.retrieve(query, k=top_k)
         yield {
             "event": "retrieval",
             "data": {
@@ -120,7 +125,7 @@ class Engine:
             },
         }
         pieces: list[str] = []
-        async for token in self.generator.stream(query, retrieved):
+        async for token in self.generator.stream(question, retrieved):
             pieces.append(token)
             yield {"event": "token", "data": {"text": token}}
         answer = "".join(pieces).strip()

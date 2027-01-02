@@ -35,6 +35,11 @@ class Chunk(BaseModel):
     metadata: dict[str, Any] = Field(default_factory=dict)
     embedding: list[float] | None = None
 
+    @property
+    def passage(self) -> str:
+        """The text with its title: "it is 35 minutes" alone does not say for which system."""
+        return f"{self.metadata.get('title', self.source)}\n{self.text}"
+
 
 class RetrievedChunk(BaseModel):
     chunk_id: str
@@ -49,6 +54,8 @@ class RetrievedChunk(BaseModel):
     rrf_score: float
     rank: int
     coverage: float = 1.0
+    # How rare each word of the question is in the documents, for choosing sentences.
+    rarity: dict[str, float] = Field(default_factory=dict, exclude=True)
 
 
 class Citation(BaseModel):
