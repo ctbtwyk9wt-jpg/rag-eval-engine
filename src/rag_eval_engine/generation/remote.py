@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import AsyncIterator
 from typing import Any
 
@@ -14,6 +15,8 @@ from rag_eval_engine.models import RetrievedChunk
 # The model says this instead of an answer, and the reader gets the closest passages. Asked to
 # apologise in a full sentence, small models put that sentence before right answers too.
 NO_ANSWER = "NO ANSWER"
+# Some replies explain what is missing first and end with the marker.
+MARKER_RE = re.compile(rf"\s*{NO_ANSWER}\W*$")
 # Three sentences fit with room to spare. Without a limit a small model can repeat itself forever.
 MAX_TOKENS = 400
 # Settled on evals/dev_dataset.jsonl.
@@ -30,6 +33,17 @@ question asks about, and the general one if the question names none.
 - If no passage gives the information, reply only with: {NO_ANSWER}
 - That holds for yes-or-no questions too: if the passages do not mention the thing asked about, do \
 not conclude yes or no, reply {NO_ANSWER}."""
+
+# Three short lines. A small model sometimes goes on and lists every title.
+MAX_REPHRASE_TOKENS = 64
+REPHRASE_PROMPT = """People ask a knowledge base questions in their own words. The documents use \
+other words: formal and technical ones.
+Write three short search queries that would find the answer, in the words such documents use. \
+Replace everyday words and figures of speech with technical terms. One query per line, nothing else.
+
+The documents have these titles:
+"""
+BULLET_RE = re.compile(r"^\s*(?:[-*•]|\d+[.)])\s+")
 
 
 def format_context(chunks: list[RetrievedChunk]) -> str:
@@ -55,13 +69,15 @@ class ChatGenerator:
         self.timeout = timeout
         self._fallback = ExtractiveGenerator()
 
-    def _payload(self, query: str, chunks: list[RetrievedChunk], *, stream: bool) -> dict[str, Any]:
+    def _payload(
+        self, system: str, user: str, *, stream: bool = False, limit: int = MAX_TOKENS
+    ) -> dict[str, Any]:
         return {
             "model": self.model,
             "stream": stream,
             "messages": [
-                {"role": "system", "content": SYSTEM_PROMPT},
-                {"role": "user", "content": build_user_prompt(query, chunks)},
+                {"role": "system", "content": system},
+                {"role": "user", "content": user},
             ],
         }
 
@@ -72,36 +88,50 @@ class ChatGenerator:
     def _was_cut(self, data: dict[str, Any]) -> bool:
         raise NotImplementedError
 
-    async def generate(self, query: str, chunks: list[RetrievedChunk]) -> str:
-        if not chunks:
-            return await self._fallback.generate(query, chunks)
-        payload = self._payload(query, chunks, stream=False)
+    async def _ask(self, payload: dict[str, Any]) -> dict[str, Any]:
         async with httpx.AsyncClient(timeout=self.timeout) as client:
             response = await client.post(self.url, headers=self.headers, json=payload)
             response.raise_for_status()
-        data = response.json()
+        return response.json()
+
+    async def rephrase(self, question: str, titles: list[str]) -> list[str]:
+        """Up to three searches for the same thing, in the words the documents may use."""
+        system = REPHRASE_PROMPT + "\n".join(f"- {title}" for title in titles)
+        data = await self._ask(self._payload(system, question, limit=MAX_REPHRASE_TOKENS))
+        lines = (BULLET_RE.sub("", line).strip(" \"'") for line in self._text(data).splitlines())
+        return [line for line in lines if line][:3]
+
+    async def generate(self, query: str, chunks: list[RetrievedChunk]) -> str:
+        if not chunks:
+            return await self._fallback.generate(query, chunks)
+        data = await self._ask(self._payload(SYSTEM_PROMPT, build_user_prompt(query, chunks)))
         answer = self._text(data).strip()
         # Three short sentences fit. An answer that did not is not what was asked for.
         failed = _declines(answer) or self._was_cut(data)
-        return self._unsure(query, chunks) if failed else answer
+        return self._unsure(query, chunks) if failed else MARKER_RE.sub("", answer)
 
     async def stream(self, query: str, chunks: list[RetrievedChunk]) -> AsyncIterator[str]:
         if not chunks:
             async for token in self._fallback.stream(query, chunks):
                 yield token
             return
-        # The first words are held back until it is clear that they are an answer.
-        held: str | None = ""
-        async for piece in self._pieces(self._payload(query, chunks, stream=True)):
-            if held is None:
-                yield piece
-                continue
+        # The first words are held back until it is clear that they are an answer, and then always
+        # the last few, in case they are the marker.
+        held, started = "", False
+        last = len(NO_ANSWER) + 3
+        payload = self._payload(SYSTEM_PROMPT, build_user_prompt(query, chunks), stream=True)
+        async for piece in self._pieces(payload):
             held += piece
-            if len(held.strip()) > len(NO_ANSWER) and not _declines(held):
-                yield held.lstrip()
-                held = None
-        if held is not None:
-            yield self._unsure(query, chunks) if _declines(held) else held.strip()
+            if not started and (len(held.strip()) <= len(NO_ANSWER) or _declines(held)):
+                continue
+            held, started = held if started else held.lstrip(), True
+            if len(held) > last:
+                yield held[:-last]
+                held = held[-last:]
+        if not started and _declines(held):
+            yield self._unsure(query, chunks)
+        else:
+            yield MARKER_RE.sub("", held).rstrip()
 
     async def _pieces(self, payload: dict[str, Any]) -> AsyncIterator[str]:
         async with (
@@ -136,9 +166,11 @@ class OpenAIGenerator(ChatGenerator):
         self.url = f"{base_url.rstrip('/')}/chat/completions"
         self.headers = {"Authorization": f"Bearer {api_key}"}
 
-    def _payload(self, query: str, chunks: list[RetrievedChunk], *, stream: bool) -> dict[str, Any]:
-        payload = super()._payload(query, chunks, stream=stream)
-        return {**payload, "temperature": 0, "max_tokens": MAX_TOKENS}
+    def _payload(
+        self, system: str, user: str, *, stream: bool = False, limit: int = MAX_TOKENS
+    ) -> dict[str, Any]:
+        payload = super()._payload(system, user, stream=stream)
+        return {**payload, "temperature": 0, "max_tokens": limit}
 
     def _was_cut(self, data: dict[str, Any]) -> bool:
         return (data.get("choices") or [{}])[0].get("finish_reason") == "length"
@@ -155,11 +187,13 @@ class OllamaGenerator(ChatGenerator):
         super().__init__(model=model, timeout=timeout)
         self.url = f"{base_url.rstrip('/')}/api/chat"
 
-    def _payload(self, query: str, chunks: list[RetrievedChunk], *, stream: bool) -> dict[str, Any]:
+    def _payload(
+        self, system: str, user: str, *, stream: bool = False, limit: int = MAX_TOKENS
+    ) -> dict[str, Any]:
         # By default Ollama picks words at random and silently drops a prompt's start if it is long.
-        options = {"temperature": 0, "num_ctx": 8192, "num_predict": MAX_TOKENS}
+        options = {"temperature": 0, "num_ctx": 8192, "num_predict": limit}
         # Copying a fact needs no reasoning, and without this some models think for a minute first.
-        payload = super()._payload(query, chunks, stream=stream)
+        payload = super()._payload(system, user, stream=stream)
         return {**payload, "think": False, "options": options}
 
     def _was_cut(self, data: dict[str, Any]) -> bool:

@@ -87,6 +87,13 @@ async def test_no_answer_becomes_the_closest_passage(ask) -> None:
         assert "NO ANSWER" not in answer
 
 
+async def test_the_marker_is_not_shown_after_an_explanation(ask) -> None:
+    for ending in (" NO ANSWER", "\n\nNO ANSWER."):
+        answer, pieces, _ = await ask("The passages do not mention yearly keys." + ending)
+        assert answer == pieces.strip() == "The passages do not mention yearly keys."
+        assert is_refusal(answer)
+
+
 async def test_the_model_is_told_what_is_outdated_and_nothing_is_random(ask) -> None:
     _, _, sent = await ask("Every 90 days [1].")
     passages = sent["messages"][1]["content"]
@@ -99,3 +106,23 @@ async def test_a_model_that_goes_round_in_circles_is_stopped_and_not_trusted(ask
     answer, _, sent = await ask("Every 90 days and " * 50, cut=True)
     assert sent.get("max_tokens", sent.get("options", {}).get("num_predict")) == remote.MAX_TOKENS
     assert is_refusal(answer) and answer.count("90 days") == 1
+
+
+@pytest.mark.parametrize("service", SERVICES)
+async def test_rephrasing_gives_clean_search_queries(
+    service: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sent: list[dict] = []
+
+    def handler(call: httpx.Request) -> httpx.Response:
+        sent.append(json.loads(call.content))
+        reply = '1. Encryption at rest\n\n- "AES-256 for disks"\n* 30-day retention\nA fourth one'
+        return httpx.Response(200, text=whole(service, reply, cut=True))
+
+    client = partial(httpx.AsyncClient, transport=httpx.MockTransport(handler))
+    monkeypatch.setattr(remote.httpx, "AsyncClient", client)
+    queries = await SERVICES[service].rephrase("Can a thief read it?", ["Billing", "Security"])
+    assert queries == ["Encryption at rest", "AES-256 for disks", "30-day retention"]
+    system, user = (message["content"] for message in sent[0]["messages"])
+    assert "- Billing\n- Security" in system
+    assert user == "Can a thief read it?"

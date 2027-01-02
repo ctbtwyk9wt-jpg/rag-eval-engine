@@ -18,6 +18,8 @@ flowchart LR
     query[Query] --> split[Fix typos, split double questions]
     split --> hybrid[Hybrid retrieval]
     store --> hybrid
+    hybrid -. no passage fits .-> rephrase[LLM rephrases the question]
+    rephrase -.-> hybrid
     hybrid --> bm25[BM25 lexical]
     hybrid --> dense[Dense cosine]
     bm25 --> rrf[Reciprocal Rank Fusion]
@@ -34,8 +36,9 @@ Request flow:
 
 1. Documents are parsed from Markdown, plain text, or JSON, chunked with overlap, and upserted by content hash. A line such as `Status: superseded` near the top, or `"outdated": true` in the metadata, marks a document as no longer in force.
 2. A double question is split, and each half is searched for on its own. Retrieval scores every candidate, title included, with Okapi BM25 over word stems and with cosine similarity, then fuses the ranked lists with weighted RRF (`k = 60`). With local models, a cross-encoder reorders the best 20. Superseded documents take part only in questions about the past.
-3. Generation emits inline citations (`[1]`, `[2]`) and a post-check flags hallucinated citation indices. When the passages hold no answer, the reply says so and quotes the closest ones.
-4. The eval harness scores retrieval against quoted evidence, correct answers, refusals, groundedness, and latency.
+3. With an LLM, a question that no passage seems to answer is searched for again in other words. The LLM sees the titles of the closest documents and writes up to three searches, such as "Account lockout policy" for "My guess at the login number was wrong five times". Passages found for them and for the question as it was asked take turns, so a bad guess cannot do much harm.
+4. Generation emits inline citations (`[1]`, `[2]`) and a post-check flags hallucinated citation indices. When the passages hold no answer, the reply says so and quotes the closest ones.
+5. The eval harness scores retrieval against quoted evidence, correct answers, refusals, groundedness, and latency.
 
 ## Evaluation
 
@@ -43,28 +46,29 @@ Request flow:
 
 | | First version | Default, no downloads | With local models | With local models and an LLM |
 | --- | ---: | ---: | ---: | ---: |
-| Needed passage found | 75% | 78% | 85% | **84%** |
-| Correct answers | 49% | 41% | 55% | **79%** |
-| Says so when there is no answer | 0 of 20 | 18 of 20 | 15 of 20 | **19 of 20** |
-| Wrong or made-up replies | 61% | 9% | 11% | **11%** |
+| Needed passage found | 75% | 78% | 85% | **95%** |
+| Correct answers | 49% | 41% | 55% | **90%** |
+| Says so when there is no answer | 0 of 20 | 18 of 20 | 15 of 20 | **17 of 20** |
+| Wrong or made-up replies | 61% | 9% | 11% | **6%** |
 
 - **Default** matches words and copies sentences. It is instant, and it is what CI runs.
 - **Local models** (`EMBEDDING_PROVIDER=local`) are two small open models on the CPU, 175 MB in total: [all-MiniLM-L6-v2](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2) finds passages by meaning, and [ms-marco-MiniLM-L6-v2](https://huggingface.co/cross-encoder/ms-marco-MiniLM-L6-v2) reads the question together with each candidate. A reply takes about half a second on 4 cores.
-- **The LLM** is [Qwen3.5-4B](https://huggingface.co/ggml-org/Qwen3.5-4B-GGUF) (Apache 2.0, a 3 GB download) in Ollama. On 4 CPU cores without a GPU a reply takes about 13 seconds. Its answers are saved in `evals/llm_answers.jsonl`, and a test scores them again.
+- **The LLM** is [Qwen3.5-4B](https://huggingface.co/ggml-org/Qwen3.5-4B-GGUF) (Apache 2.0, a 3 GB download) in Ollama. On 4 CPU cores without a GPU a reply takes about 14 seconds, or about 20 when the question is rephrased first. Its answers are saved in `evals/llm_answers.jsonl`, and a test scores them again.
 
 | Question type | Questions | Default: found | Default: correct | Local: found | Local: correct | LLM: correct |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Lookup: uses the words of the document | 20 | 100% | 95% | 100% | 95% | 100% |
-| Noisy: typos and chat shorthand | 10 | 80% | 30% | 90% | 60% | 80% |
-| Multi: needs two passages | 15 | 100% | 40% | 100% | 60% | 87% |
+| Noisy: typos and chat shorthand | 10 | 80% | 30% | 90% | 60% | 90% |
+| Multi: needs two passages | 15 | 100% | 40% | 100% | 60% | 93% |
 | Conflict: an old policy or a sister product says otherwise | 15 | 100% | 33% | 100% | 67% | 100% |
-| Paraphrase: same meaning, other words | 20 | 20% | 0% | 45% | 0% | 35% |
+| Paraphrase: same meaning, other words | 20 | 20% | 0% | 45% | 0% | 70% |
 
 ### What still fails
 
-- **Paraphrases that share no word with the document.** "Is my text used to teach your AI?" finds nothing, because the document says "never used to train shared models". In 12 of the LLM's 17 misses the needed passage was not among the five it was given. The LLM cannot answer from what it does not see: in six of them it declined, and in six it answered from the wrong passage. Without the LLM no paraphrase gets a confident answer.
+- **Paraphrases that share no word with the document.** Rephrasing doubled the LLM's score on them, from 35% to 70%, but 30% still fail. In 4 of its 8 misses on the whole test the needed passage was not among the five it was given. Without the LLM no paraphrase gets a confident answer.
+- **Seeing more, the LLM declines a little less.** It answered 3 of the 20 questions that have no answer, up from 1. Asked for the phone number of enterprise support, it says that the plan includes phone support at any hour.
 - **Default mode is careful rather than clever.** It gives fewer confident right answers than it did before the last change, 41% instead of 48%, and far fewer wrong ones, 9% instead of 22%. The right sentence is shown, sure or not, for 56% of the questions. `ANSWER_MIN_CONFIDENCE=0.5` makes it bolder.
-- **Two of the LLM's answers count as wrong but are right in other words**, such as "250,000 chunks" where the document says 250000. The scoring is left strict.
+- **One of the LLM's answers counts as wrong but is right**: "250,000 chunks" where the document says 250000. The scoring is left strict.
 - **Questions must be in the language of the documents.** Russian questions find Russian documents, and English ones English, but not each other.
 
 An unsure reply starts with "I could not find a clear answer in the documents" and quotes the closest passages, so the reader can judge.
@@ -86,11 +90,11 @@ An unsure reply starts with "I could not find a clear answer in the documents" a
 
 ### How the settings were chosen
 
-Fusion weights come from SciFact's training claims. The refusal bars, the rules for picking sentences, and the LLM's prompt come from 120 separate questions in `evals/dev_dataset.jsonl`, which share no facts with the test. `python evals/tune_refusal.py` prints the trade-off.
+Fusion weights come from SciFact's training claims. The refusal bars, the rules for picking sentences, and the LLM's prompt come from 165 separate questions in `evals/dev_dataset.jsonl`, which share no facts with the test. `python evals/tune_refusal.py` prints the trade-off.
 
 How often the test was used, since every look at it makes its numbers a little less honest:
 
-- **The LLM answered the test once.** On 60 tuning questions it had 53 right replies. Afterwards one bug that the test exposed was fixed: in "what is it now, and what was it before?" the word "now" hid the old document from the second half. The saved answers are from before that fix.
+- **The LLM answered the test twice**, before and after it began to rephrase questions: 79% and 90% correct. The first run showed that paraphrases were the weak spot. How to fix them was settled on the tuning questions, 45 of them written for this, where the needed passage is now found for 95% instead of 87%. After the second run only the look of some replies changed: they ended with the marker that the LLM uses to say it has no answer.
 - **The default mode was run several times.** An early run, tuned on 92 questions, scored 42% there against 54% on the tuning questions. It had learned the tuning questions by heart. 28 fresh tuning questions then showed why it was too sure of itself: it joined halves of answers from unrelated documents.
 - **The local models were run once** after the same changes, and twice for an earlier version.
 
