@@ -43,6 +43,7 @@ class Engine:
             bm25_k1=settings.bm25_k1,
             bm25_b=settings.bm25_b,
             reader=reader,
+            rephrase=getattr(self.generator, "rephrase", None),
         )
         self.ingestion = IngestionPipeline(self.store, self.embedder, settings)
         self.metrics = MetricsRegistry()

@@ -18,6 +18,8 @@ flowchart LR
     query[Query] --> split[Fix typos, split double questions]
     split --> hybrid[Hybrid retrieval]
     store --> hybrid
+    hybrid -. no passage fits .-> rephrase[LLM rephrases the question]
+    rephrase -.-> hybrid
     hybrid --> bm25[BM25 lexical]
     hybrid --> dense[Dense cosine]
     bm25 --> rrf[Reciprocal Rank Fusion]
@@ -34,8 +36,9 @@ Request flow:
 
 1. Documents are parsed from Markdown, plain text, or JSON, chunked with overlap, and upserted by content hash. A line such as `Status: superseded` near the top, or `"outdated": true` in the metadata, marks a document as no longer in force.
 2. A double question is split, and each half is searched for on its own. Retrieval scores every candidate, title included, with Okapi BM25 over word stems and with cosine similarity, then fuses the ranked lists with weighted RRF (`k = 60`). With local models, a cross-encoder reorders the best 20. Superseded documents take part only in questions about the past.
-3. Generation emits inline citations (`[1]`, `[2]`) and a post-check flags hallucinated citation indices. When the passages hold no answer, the reply says so and quotes the closest ones.
-4. The eval harness scores retrieval against quoted evidence, correct answers, refusals, groundedness, and latency.
+3. With an LLM, a question that no passage seems to answer is searched for again in other words. The LLM sees the titles of the closest documents and writes up to three searches, such as "Account lockout policy" for "My guess at the login number was wrong five times". Passages found for them and for the question as it was asked take turns, so a bad guess cannot do much harm.
+4. Generation emits inline citations (`[1]`, `[2]`) and a post-check flags hallucinated citation indices. When the passages hold no answer, the reply says so and quotes the closest ones.
+5. The eval harness scores retrieval against quoted evidence, correct answers, refusals, groundedness, and latency.
 
 ## Evaluation
 
@@ -86,7 +89,7 @@ An unsure reply starts with "I could not find a clear answer in the documents" a
 
 ### How the settings were chosen
 
-Fusion weights come from SciFact's training claims. The refusal bars, the rules for picking sentences, and the LLM's prompt come from 120 separate questions in `evals/dev_dataset.jsonl`, which share no facts with the test. `python evals/tune_refusal.py` prints the trade-off.
+Fusion weights come from SciFact's training claims. The refusal bars, the rules for picking sentences, and the LLM's prompt come from 165 separate questions in `evals/dev_dataset.jsonl`, which share no facts with the test. `python evals/tune_refusal.py` prints the trade-off.
 
 How often the test was used, since every look at it makes its numbers a little less honest:
 

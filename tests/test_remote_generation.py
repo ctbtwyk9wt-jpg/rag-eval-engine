@@ -99,3 +99,23 @@ async def test_a_model_that_goes_round_in_circles_is_stopped_and_not_trusted(ask
     answer, _, sent = await ask("Every 90 days and " * 50, cut=True)
     assert sent.get("max_tokens", sent.get("options", {}).get("num_predict")) == remote.MAX_TOKENS
     assert is_refusal(answer) and answer.count("90 days") == 1
+
+
+@pytest.mark.parametrize("service", SERVICES)
+async def test_rephrasing_gives_clean_search_queries(
+    service: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sent: list[dict] = []
+
+    def handler(call: httpx.Request) -> httpx.Response:
+        sent.append(json.loads(call.content))
+        reply = '1. Encryption at rest\n\n- "AES-256 for disks"\n* 30-day retention\nA fourth one'
+        return httpx.Response(200, text=whole(service, reply, cut=True))
+
+    client = partial(httpx.AsyncClient, transport=httpx.MockTransport(handler))
+    monkeypatch.setattr(remote.httpx, "AsyncClient", client)
+    queries = await SERVICES[service].rephrase("Can a thief read it?", ["Billing", "Security"])
+    assert queries == ["Encryption at rest", "AES-256 for disks", "30-day retention"]
+    system, user = (message["content"] for message in sent[0]["messages"])
+    assert "- Billing\n- Security" in system
+    assert user == "Can a thief read it?"
