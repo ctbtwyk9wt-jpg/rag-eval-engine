@@ -12,7 +12,9 @@ REFUSAL_RE = re.compile(
     r"could not find|cannot (?:find|answer|determine)|can't (?:find|answer|determine)"
     r"|no (?:relevant )?information|not enough information|insufficient (?:context|information)"
     r"|context is insufficient"
-    r"|(?:does|do) not (?:contain|mention|include|specify|provide|state|say)",
+    r"|(?:does|do) not (?:contain|mention|include|specify|provide|state|say)"
+    r"|(?:is|are|was|were) not (?:\w+ly )?"
+    r"(?:specified|mentioned|stated|provided|given|described|found)(?= (?:in|by|anywhere)\b|\W*$)",
     re.IGNORECASE,
 )
 

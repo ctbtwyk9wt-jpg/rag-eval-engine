@@ -4,14 +4,20 @@ from rag_eval_engine.embeddings.hashing import HashingEmbedder
 from rag_eval_engine.engine import Engine
 from rag_eval_engine.retrieval.bm25 import BM25Okapi
 from rag_eval_engine.settings import Settings
+from rag_eval_engine.textutil import share
 
 
-def test_coverage_weighs_rare_words_and_forgives_endings() -> None:
+def test_share_weighs_rare_words_and_forgives_endings() -> None:
     bm25 = BM25Okapi(["Keys rotate every 90 days", "Keys are scoped", "Keys expire"])
-    assert bm25.coverage("How are keys rotated?", 0) == pytest.approx(1.0)
-    assert bm25.coverage("How are keys rotated?", 1) < 0.2
-    assert bm25.coverage("How tall is Mount Everest?", 0) == 0.0
-    assert bm25.coverage("how is it", 0) == 0.0
+
+    def found(question: str, index: int) -> float:
+        rarity = bm25.rarity(question)
+        return share(set(rarity), set(bm25.doc_freqs[index]), rarity)
+
+    assert found("How are keys rotated?", 0) == pytest.approx(1.0)
+    assert found("How are keys rotated?", 1) < 0.2
+    assert found("How tall is Mount Everest?", 0) == 0.0
+    assert found("how is it", 0) == 0.0
 
 
 async def test_the_default_mode_answers_what_it_knows_and_refuses_the_rest() -> None:

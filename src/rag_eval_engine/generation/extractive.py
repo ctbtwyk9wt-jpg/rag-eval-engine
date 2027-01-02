@@ -5,52 +5,47 @@ from __future__ import annotations
 import asyncio
 import math
 from collections.abc import AsyncIterator
+from typing import NamedTuple
 
-import numpy as np
-
+from rag_eval_engine.generation.answer_type import holds_value, wanted_value
 from rag_eval_engine.models import RetrievedChunk
 from rag_eval_engine.retrieval.reader import Reader
 from rag_eval_engine.textutil import (
-    expand_terms,
-    matched_terms,
+    question_terms,
+    share,
     split_question,
     split_sentences,
-    tokenize,
+    terms,
 )
 
-QUERY_STOPWORDS = {
-    "what",
-    "which",
-    "how",
-    "does",
-    "do",
-    "the",
-    "a",
-    "an",
-    "in",
-    "of",
-    "for",
-    "to",
-    "and",
-    "is",
-    "are",
-    "must",
-}
-
-
-# How sentences are chosen when there is a model to read them. Settled on evals/dev_dataset.jsonl.
+# How sentences are chosen. Settled on evals/dev_dataset.jsonl.
 MAX_SENTENCES = 3
+# With a reader model: how far below the best sentence another one may score.
 KEEP_WITHIN = 3.0
+# Without one: what the title and the heading add, what the right kind of value adds, and how much
+# of the question another sentence must add to be quoted too.
+CONTEXT_WEIGHT = 0.5
+VALUE_BONUS = 0.5
+MUST_ADD = 0.25
+# What a document about a special case loses when the question does not name that case.
+SPECIAL_CASE = 0.25
 
 UNSURE = "I could not find a clear answer in the documents. The closest passages say: "
+
+
+class Sentence(NamedTuple):
+    passage: int
+    title: str
+    context: str
+    text: str
 
 
 class ExtractiveGenerator:
     """Answer with sentences from the passages, chosen by a reader model or by shared words.
 
     Below ``min_confidence`` it says that it is not sure and quotes the closest sentences as such.
-    Without a model, confidence is the share of the question's words that the best passage has,
-    weighted by rarity. With one, it is the reader's score for the best sentence.
+    Without a model, confidence is the share of the question's words that the answer has, weighted
+    by rarity. With one, it is the reader's score for the best sentence.
     """
 
     name = "extractive"
@@ -70,40 +65,22 @@ class ExtractiveGenerator:
 
     def draft(self, query: str, chunks: list[RetrievedChunk]) -> tuple[str, float]:
         """The answer it would give, and how sure it is that the passages hold one."""
-        if self.reader is None:
-            selected = self._select_sentences(query, chunks)
-            confidence = max(chunk.coverage for chunk in chunks)
-        else:
-            selected, confidence = self._read(self.reader, query, chunks)
-        if not selected:
-            top = chunks[0]
-            snippet = _candidate_sentences(top.text)[:2] or [top.text.strip()]
-            selected = [(1, sentence) for sentence in snippet]
-        answer = " ".join(f"{sentence.rstrip('.')} [{index}]." for index, sentence in selected)
-        return answer, confidence
-
-    @staticmethod
-    def _read(
-        reader: Reader, query: str, chunks: list[RetrievedChunk]
-    ) -> tuple[list[tuple[int, str]], float]:
-        found: dict[str, tuple[int, str]] = {}
-        for index, chunk in enumerate(chunks, start=1):
-            for sentence in _candidate_sentences(chunk.text):
-                # The title tells which fleet "the median time was 35 minutes" is about.
-                found.setdefault(sentence, (index, f"{chunk.title}: {sentence}"))
-        sentences = list(found)
-        texts = [text for _, text in found.values()]
+        sentences = _sentences(chunks)
         parts = split_question(query)
         limit = MAX_SENTENCES if len(parts) == 1 else MAX_SENTENCES - 1
-        picked: set[int] = set()
+        picked: list[int] = []
         confidence = math.inf
         for part in parts:
-            score = reader.score(part, texts)
-            best = np.argsort(-score, kind="stable")[:limit]
-            picked.update(int(i) for i in best if score[i] >= score[best[0]] - KEEP_WITHIN)
+            if self.reader is None:
+                chosen, sure = _match(part, sentences, chunks, limit)
+            else:
+                chosen, sure = _read(self.reader, part, sentences, limit)
+            picked += chosen
             # A double question is answered only if both halves are.
-            confidence = min(confidence, float(score[best[0]]))
-        return [(found[sentences[i]][0], sentences[i]) for i in sorted(picked)], confidence
+            confidence = min(confidence, sure)
+        quotes = [sentences[index] for index in sorted(set(picked))]
+        answer = " ".join(f"{quote.text.rstrip('.')} [{quote.passage}]." for quote in quotes)
+        return answer, confidence
 
     async def stream(self, query: str, chunks: list[RetrievedChunk]) -> AsyncIterator[str]:
         answer = await self.generate(query, chunks)
@@ -113,69 +90,90 @@ class ExtractiveGenerator:
             yield token + suffix
             await asyncio.sleep(0.012)
 
-    def _select_sentences(self, query: str, chunks: list[RetrievedChunk]) -> list[tuple[int, str]]:
-        query_terms = expand_terms(set(tokenize(query)) - QUERY_STOPWORDS)
-        scored: list[tuple[float, int, int, str, set[str]]] = []
-        for citation_index, chunk in enumerate(chunks, start=1):
-            sentences = _candidate_sentences(chunk.text)
-            for sentence_index, sentence in enumerate(sentences):
-                sentence_terms = expand_terms(set(tokenize(sentence)))
-                if not sentence_terms:
-                    continue
-                matched = matched_terms(query_terms, sentence_terms)
-                overlap = len(matched)
-                density = overlap / max(len(query_terms), 1)
-                length_penalty = 0.0 if 40 <= len(sentence) <= 280 else -0.08
-                score = (2.0 * overlap) + density + (0.25 / citation_index) + length_penalty
-                scored.append((score, citation_index, sentence_index, sentence.strip(), matched))
-        scored.sort(key=lambda item: (-item[0], item[1], item[2]))
-        has_overlap = any(item[4] for item in scored)
-        picked: list[tuple[int, int, str]] = []
-        per_chunk: dict[int, int] = {}
-        seen_sentences: set[str] = set()
-        covered: set[str] = set()
-        for score, citation_index, sentence_index, sentence, matched in scored:
-            normalized = sentence.lower()
-            if normalized in seen_sentences:
-                continue
-            if has_overlap and not matched:
-                continue
-            if citation_index > 2 and len(matched) < 2:
-                continue
-            if picked and not (matched - covered):
-                continue
-            if per_chunk.get(citation_index, 0) >= 2:
-                continue
-            if score <= 0 and picked:
-                continue
-            picked.append((citation_index, sentence_index, sentence))
-            per_chunk[citation_index] = per_chunk.get(citation_index, 0) + 1
-            seen_sentences.add(normalized)
-            covered.update(matched)
-            if len(picked) >= 3 or (query_terms and covered >= query_terms):
-                break
-        picked.sort(key=lambda item: (item[0], item[1]))
-        return [(citation_index, sentence) for citation_index, _sentence_index, sentence in picked]
+
+def _read(
+    reader: Reader, question: str, sentences: list[Sentence], limit: int
+) -> tuple[list[int], float]:
+    score = reader.score(question, [f"{item.context}: {item.text}" for item in sentences])
+    order = sorted(range(len(sentences)), key=lambda index: -score[index])
+    best = float(score[order[0]])
+    return [index for index in order[:limit] if score[index] >= best - KEEP_WITHIN], best
 
 
-def _candidate_sentences(text: str) -> list[str]:
-    sentences: list[str] = []
+def _match(
+    question: str, sentences: list[Sentence], chunks: list[RetrievedChunk], limit: int
+) -> tuple[list[int], float]:
+    wanted = set(question_terms(question))
+    rarity = chunks[0].rarity
+    kind = wanted_value(question)
+    unasked = _special_cases({item.title for item in sentences}, wanted)
+    scores = []
+    for item in sentences:
+        own = set(terms(item.text))
+        score = share(wanted, own, rarity)
+        score += CONTEXT_WEIGHT * share(wanted, own | set(terms(item.context)), rarity)
+        score += VALUE_BONUS * holds_value(f"{item.context}: {item.text}", kind)
+        score -= SPECIAL_CASE * (item.title in unasked)
+        # Between equals, the passage that ranks higher.
+        scores.append(score - 0.01 * item.passage)
+    order = sorted(range(len(sentences)), key=lambda index: -scores[index])
+    chosen = order[:1]
+    best = sentences[chosen[0]]
+    have = set(terms(f"{best.context} {best.text}"))
+    # Half of a question answered by one document and half by another may be no answer at all, so
+    # only the best sentence's document counts towards confidence.
+    sure = set(have)
+    for index in order[1:]:
+        more = have | set(terms(sentences[index].text))
+        if len(chosen) < limit and share(wanted, more - have, rarity) >= MUST_ADD:
+            chosen.append(index)
+            have = more
+            if sentences[index].title == best.title:
+                sure = sure | set(terms(sentences[index].text))
+    passage = set(terms(f"{best.context} {chunks[best.passage - 1].text}"))
+    confidence = (share(wanted, sure, rarity) + share(wanted, passage, rarity)) / 2
+    own = [sentences[index] for index in chosen if sentences[index].title == best.title]
+    answered = any(holds_value(f"{quote.context}: {quote.text}", kind) for quote in own)
+    return chosen, confidence if answered else 0.0
+
+
+def _special_cases(titles: set[str], wanted: set[str]) -> set[str]:
+    """Titles such as "Rate limiting for Edge" next to "Rate limiting", if Edge was not asked about.
+
+    Both documents use the words of the question, and the general one is meant.
+    """
+    words = {title: set(terms(title)) for title in titles}
+    found = set()
+    for title, special in words.items():
+        for general in words.values():
+            added, lost = special - general, general - special
+            extends = len(added) > len(lost) and len(general & special) > len(general) / 2
+            if extends and not added & wanted:
+                found.add(title)
+    return found
+
+
+def _sentences(chunks: list[RetrievedChunk]) -> list[Sentence]:
+    found: dict[str, Sentence] = {}
+    for passage, chunk in enumerate(chunks, start=1):
+        # The title tells which fleet "the median time was 35 minutes" is about.
+        for heading, text in _candidate_sentences(chunk.text):
+            context = f"{chunk.title} - {heading}" if heading else chunk.title
+            found.setdefault(text, Sentence(passage, chunk.title, context, text))
+    return list(found.values())
+
+
+def _candidate_sentences(text: str) -> list[tuple[str, str]]:
+    """Every sentence that can stand alone, with the heading above it."""
+    sentences: list[tuple[str, str]] = []
+    heading = ""
     for raw_line in text.splitlines():
         line = raw_line.strip()
-        if not line or line.startswith("#"):
+        if line.startswith("#"):
+            heading = line.lstrip("# ")
             continue
-        pieces = split_sentences(line) or [line]
-        for piece in pieces:
-            cleaned = piece.strip()
-            if not cleaned:
+        for piece in split_sentences(line):
+            if piece[0].islower() or (piece[-1] not in ".!?" and len(piece.split()) <= 6):
                 continue
-            if cleaned[0].islower():
-                continue
-            if cleaned[-1] not in ".!?" and len(cleaned.split()) <= 6:
-                continue
-            sentences.append(cleaned)
-    if not sentences:
-        cleaned = text.strip()
-        if cleaned:
-            sentences.append(cleaned)
-    return sentences
+            sentences.append((heading, piece))
+    return sentences or [("", text.strip())]

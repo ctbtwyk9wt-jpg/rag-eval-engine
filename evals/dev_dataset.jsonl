@@ -90,3 +90,31 @@
 {"id": "d90", "category": "noisy", "query": "does conatiner run as root", "evidence": [{"deployments.md": "runs as a non-root user"}], "must_include": ["non-root"]}
 {"id": "d91", "category": "noisy", "query": "last restor drill how long", "evidence": [{"backup-and-recovery.md": "last drill took 2 hours and 50 minutes"}], "must_include": ["2 hours and 50 minutes"]}
 {"id": "d92", "category": "noisy", "query": "redis moved where after may incident", "evidence": [{"incident-2026-05-19.md": "moved to a separate instance"}], "must_include": ["separate instance"]}
+{"id": "d93", "category": "conflict", "query": "What prefix did production keys have under the 2024 rules?", "evidence": [{"authentication-2024.md": "Production keys used the prefix `hlx_`"}], "must_include": ["hlx_"], "must_exclude": ["hl_live_"]}
+{"id": "d94", "category": "conflict", "query": "How much traffic did the canary get on the virtual machine fleet?", "evidence": [{"deployments-legacy.md": "received 5 percent of traffic"}], "must_include": ["5 percent"], "must_exclude": ["10 percent"]}
+{"id": "d95", "category": "conflict", "query": "How long does the canary run before a container release is promoted?", "evidence": [{"deployments.md": "for 15 minutes before promotion"}], "must_include": ["15 minutes"], "must_exclude": ["60 minutes"]}
+{"id": "d96", "category": "conflict", "query": "Which error code comes back when a key exceeds the normal rate limit?", "evidence": [{"rate-limiting.md": "error code `rate_limited`"}], "must_include": ["rate_limited"], "must_exclude": ["edge_throttled"]}
+{"id": "d97", "category": "conflict", "query": "How severe was the February 2026 incident?", "evidence": [{"incident-2026-02-11.md": "Severity: SEV-1"}], "must_include": ["SEV-1"], "must_exclude": ["SEV-2"]}
+{"id": "d98", "category": "noisy", "query": "sso starter plan login how", "evidence": [{"sso.md": "sign in with email and a one-time code"}], "must_include": ["one-time code"]}
+{"id": "d99", "category": "noisy", "query": "lokout after how many failed codes", "evidence": [{"sso.md": "Five failed codes in a row"}], "must_include": ["Five"]}
+{"id": "d100", "category": "noisy", "query": "enterprise suport first reply urgent", "evidence": [{"support-plans.md": "comes within 1 hour"}], "must_include": ["1 hour"]}
+{"id": "d101", "category": "noisy", "query": "status page update sev1 how offen", "evidence": [{"incident-response.md": "published every 30 minutes"}], "must_include": ["30 minutes"]}
+{"id": "d102", "category": "lookup", "query": "What happens when the monthly spend cap is reached?", "evidence": [{"billing.md": "Helios pauses billable query traffic"}], "must_include": ["pauses billable query traffic"]}
+{"id": "d103", "category": "lookup", "query": "Who owns the alert for certificate renewal?", "evidence": [{"incident-2026-02-11.md": "The gateway team owns the renewal alert"}], "must_include": ["gateway team"]}
+{"id": "d104", "category": "lookup", "query": "What must on-call handoff notes include?", "evidence": [{"oncall.txt": "Handoff notes must include open incidents"}], "must_include": ["open incidents"]}
+{"id": "d105", "category": "lookup", "query": "Are failed requests charged?", "evidence": [{"billing-faq.md": "Requests that end in a 4xx or 5xx status are free"}], "must_include": ["free"]}
+{"id": "d106", "category": "paraphrase", "query": "Can support staff abroad read the documents of a German customer?", "evidence": [{"data-retention-eu.md": "see metadata only, never document text"}], "must_include": ["metadata only"]}
+{"id": "d107", "category": "paraphrase", "query": "Is it possible to undelete one file from your backups?", "evidence": [{"backup-and-recovery.md": "does not restore a single deleted document"}], "must_include": ["does not restore"]}
+{"id": "d108", "category": "paraphrase", "query": "Who steps in if the first person on duty ignores the alarm?", "evidence": [{"oncall.txt": "The secondary on-call is the escalation path"}], "must_include": ["secondary"]}
+{"id": "d109", "category": "unanswerable", "query": "Which cloud provider hosts Helios?", "evidence": [], "must_include": []}
+{"id": "d110", "category": "unanswerable", "query": "Is there a Java client library?", "evidence": [], "must_include": []}
+{"id": "d111", "category": "unanswerable", "query": "Does Helios support SCIM for starter workspaces?", "evidence": [], "must_include": []}
+{"id": "d112", "category": "unanswerable", "query": "Who was the incident commander in the May 2026 incident?", "evidence": [], "must_include": []}
+{"id": "d113", "category": "unanswerable", "query": "What is the rate limit for the batch API?", "evidence": [], "must_include": []}
+{"id": "d114", "category": "unanswerable", "query": "How many regions does Helios Edge run in?", "evidence": [], "must_include": []}
+{"id": "d115", "category": "unanswerable", "query": "What was the SLO before 2026?", "evidence": [], "must_include": []}
+{"id": "d116", "category": "unanswerable", "query": "How often are penetration tests carried out?", "evidence": [], "must_include": []}
+{"id": "d117", "category": "unanswerable", "query": "Which embedding model do you use in production in Singapore?", "evidence": [], "must_include": []}
+{"id": "d118", "category": "unanswerable", "query": "Is there a discount for universities?", "evidence": [], "must_include": []}
+{"id": "d119", "category": "unanswerable", "query": "When will Helios support PDF files?", "evidence": [], "must_include": []}
+{"id": "d120", "category": "unanswerable", "query": "How many people work in the gateway team?", "evidence": [], "must_include": []}

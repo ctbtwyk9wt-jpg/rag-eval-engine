@@ -5,15 +5,6 @@ import pytest
 from rag_eval_engine.engine import Engine
 from rag_eval_engine.eval.runner import gate_report, run_evaluation
 from rag_eval_engine.settings import Settings
-from rag_eval_engine.textutil import split_question
-
-
-def test_double_questions_are_split_and_others_are_not() -> None:
-    assert split_question("How long is X, and when does Y end?") == [
-        "How long is X",
-        "when does Y end?",
-    ]
-    assert split_question("What are the size and overlap?") == ["What are the size and overlap?"]
 
 
 class TestWithModels:

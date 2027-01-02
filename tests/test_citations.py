@@ -1,5 +1,8 @@
+import pytest
+
 from rag_eval_engine.generation.citations import (
     claim_groundedness,
+    is_refusal,
     token_groundedness,
     verify_citations,
 )
@@ -57,3 +60,19 @@ async def test_extractive_generator_emits_inline_citations() -> None:
     answer = await generator.generate("How often must API keys be rotated?", chunks)
     assert "[1]" in answer
     assert "90" in answer
+
+
+@pytest.mark.parametrize(
+    ("answer", "refused"),
+    [
+        ("The price is not specified in the provided passages [1].", True),
+        ("The price is not directly mentioned in the passages.", True),
+        ("I could not find a clear answer in the documents.", True),
+        ("The passages do not say who signs.", True),
+        ("Monthly plans are not refunded [1].", False),
+        ("Keys are not given to contractors [1].", False),
+        ("Keys rotate every 90 days [1]. The reason is not specified.", False),
+    ],
+)
+def test_declining_is_told_from_answering_in_the_negative(answer: str, refused: bool) -> None:
+    assert is_refusal(answer) == refused

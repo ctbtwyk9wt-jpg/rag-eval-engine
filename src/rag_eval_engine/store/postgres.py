@@ -97,14 +97,17 @@ class PostgresStore:
             """,
             (query_embedding, limit),
         )
+        # Any shared word makes a candidate: a passage rarely has every word of the question, which
+        # is what plainto_tsquery alone asks for.
         lexical_rows = await self._fetchall(
             """
-            SELECT * FROM chunks
-            WHERE tsv @@ plainto_tsquery('english', %s)
-            ORDER BY ts_rank_cd(tsv, plainto_tsquery('english', %s)) DESC
+            SELECT chunks.* FROM chunks,
+                CAST(replace(plainto_tsquery('english', %s)::text, '&', '|') AS tsquery) AS wanted
+            WHERE tsv @@ wanted
+            ORDER BY ts_rank(tsv, wanted) DESC, id
             LIMIT %s
             """,
-            (query, query, limit),
+            (query, limit),
         )
         merged: dict[str, Chunk] = {}
         for row in [*vector_rows, *lexical_rows]:

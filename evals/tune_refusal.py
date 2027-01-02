@@ -25,8 +25,8 @@ async def main() -> None:
     known: list[tuple[float, bool]] = []
     unknown: list[float] = []
     for example in load_golden_dataset(Path(__file__).parent / "dev_dataset.jsonl"):
-        chunks = await engine.retriever.retrieve(example.query, k=settings.eval_k)
-        answer, confidence = engine.generator.draft(example.query, chunks)
+        question, chunks = await engine.retrieve(example.query, k=settings.eval_k)
+        answer, confidence = engine.generator.draft(question, chunks)
         if example.answerable:
             right = answer_is_correct(answer, example.must_include, example.must_exclude)
             known.append((confidence, right))

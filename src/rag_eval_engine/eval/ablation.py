@@ -1,4 +1,8 @@
-"""Does each half of the hybrid earn its place? Rank the same questions with BM25, vectors, both."""
+"""Does each half of the hybrid earn its place? Rank the same questions with BM25, vectors, both.
+
+The full pipeline also fixes typos, splits double questions, leaves out superseded documents, and,
+with local models, lets the reader reorder the best passages.
+"""
 
 from __future__ import annotations
 
@@ -28,14 +32,13 @@ async def compare_retrievers(
         rankings = {
             "bm25": dict(zip((chunk.id for chunk in chunks), bm25, strict=True)),
             "vector": dict(zip((chunk.id for chunk in chunks), vector, strict=True)),
-            "hybrid": fused,
+            "hybrid": dict(zip((chunk.id for chunk in chunks), fused, strict=True)),
         }
         for name, scores in rankings.items():
             top = sorted(chunks, key=lambda chunk: (-scores[chunk.id], chunk.id))[:k]
             add(name, top, example.evidence)
-        if engine.retriever.reader is not None:
-            top = await engine.retriever.retrieve(example.query, k=k)
-            add("hybrid + reader", top, example.evidence)
+        _, top = await engine.retrieve(example.query, k=k)
+        add("full pipeline", top, example.evidence)
     return {
         name: {metric: round(value, 4) for metric, value in row.items()}
         for name, row in totals.items()
