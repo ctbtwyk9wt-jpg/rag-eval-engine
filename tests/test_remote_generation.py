@@ -87,6 +87,13 @@ async def test_no_answer_becomes_the_closest_passage(ask) -> None:
         assert "NO ANSWER" not in answer
 
 
+async def test_the_marker_is_not_shown_after_an_explanation(ask) -> None:
+    for ending in (" NO ANSWER", "\n\nNO ANSWER."):
+        answer, pieces, _ = await ask("The passages do not mention yearly keys." + ending)
+        assert answer == pieces.strip() == "The passages do not mention yearly keys."
+        assert is_refusal(answer)
+
+
 async def test_the_model_is_told_what_is_outdated_and_nothing_is_random(ask) -> None:
     _, _, sent = await ask("Every 90 days [1].")
     passages = sent["messages"][1]["content"]

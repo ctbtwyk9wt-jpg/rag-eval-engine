@@ -15,6 +15,8 @@ from rag_eval_engine.models import RetrievedChunk
 # The model says this instead of an answer, and the reader gets the closest passages. Asked to
 # apologise in a full sentence, small models put that sentence before right answers too.
 NO_ANSWER = "NO ANSWER"
+# Some replies explain what is missing first and end with the marker.
+MARKER_RE = re.compile(rf"\s*{NO_ANSWER}\W*$")
 # Three sentences fit with room to spare. Without a limit a small model can repeat itself forever.
 MAX_TOKENS = 400
 # Settled on evals/dev_dataset.jsonl.
@@ -106,26 +108,30 @@ class ChatGenerator:
         answer = self._text(data).strip()
         # Three short sentences fit. An answer that did not is not what was asked for.
         failed = _declines(answer) or self._was_cut(data)
-        return self._unsure(query, chunks) if failed else answer
+        return self._unsure(query, chunks) if failed else MARKER_RE.sub("", answer)
 
     async def stream(self, query: str, chunks: list[RetrievedChunk]) -> AsyncIterator[str]:
         if not chunks:
             async for token in self._fallback.stream(query, chunks):
                 yield token
             return
-        # The first words are held back until it is clear that they are an answer.
-        held: str | None = ""
+        # The first words are held back until it is clear that they are an answer, and then always
+        # the last few, in case they are the marker.
+        held, started = "", False
+        last = len(NO_ANSWER) + 3
         payload = self._payload(SYSTEM_PROMPT, build_user_prompt(query, chunks), stream=True)
         async for piece in self._pieces(payload):
-            if held is None:
-                yield piece
-                continue
             held += piece
-            if len(held.strip()) > len(NO_ANSWER) and not _declines(held):
-                yield held.lstrip()
-                held = None
-        if held is not None:
-            yield self._unsure(query, chunks) if _declines(held) else held.strip()
+            if not started and (len(held.strip()) <= len(NO_ANSWER) or _declines(held)):
+                continue
+            held, started = held if started else held.lstrip(), True
+            if len(held) > last:
+                yield held[:-last]
+                held = held[-last:]
+        if not started and _declines(held):
+            yield self._unsure(query, chunks)
+        else:
+            yield MARKER_RE.sub("", held).rstrip()
 
     async def _pieces(self, payload: dict[str, Any]) -> AsyncIterator[str]:
         async with (
